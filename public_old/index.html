@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vola+ - Gestion de Cash Points</title>
+    <meta name="description" content="Application de gestion de cash points Mobile Money" />
+    
+    <!-- LE CSS POUR LA HAUTEUR -->
+        <style>
+          html, body, #root {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            /* On retire le display:flex et flex-direction:column qui bloquent le rendu */
+            overflow: hidden; /* Empêche le double scroll sur le web */
+          }
+        </style>
+
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <meta name="theme-color" content="#0E2A24" />
+  </head>
+  <body>
+    <div id="root"></div>
+    
+    <!-- LE SCRIPT DU SERVICE WORKER -->
+    <script>
+      // On n'active le Service Worker qu'en production (pas en mode dev d'Expo)
+      if ('serviceWorker' in navigator && window.location.port !== "8081") {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(err => {
+            console.log('Service Worker registration failed: ', err);
+          });
+        });
+      }
+    </script>
+  </body>
+</html>

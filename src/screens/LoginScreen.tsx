@@ -1,6 +1,6 @@
 // src/screens/LoginScreen.tsx
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../../lib/supabase';
 import { colors, radius } from '../theme';
@@ -28,7 +28,12 @@ export default function LoginScreen({ onLoginSuccess }: { onLoginSuccess: () => 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.brandRow}>
-        <View style={styles.brandIcon}><Text>💳</Text></View>
+        {/* CHEMIN CORRIGÉ ICI : ../../../ */}
+        <Image 
+          source={require('../../assets/logo-vola.png')} 
+          style={{ width: 40, height: 40, borderRadius: 10 }} 
+          resizeMode="contain"
+        />
         <Text style={styles.brandText}>Vola+</Text>
       </View>
 
@@ -76,7 +81,6 @@ export default function LoginScreen({ onLoginSuccess }: { onLoginSuccess: () => 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.cream, padding: 24, justifyContent: 'center' },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 40 },
-  brandIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.jade, alignItems: 'center', justifyContent: 'center' },
   brandText: { fontWeight: '700', fontSize: 20, color: colors.ink },
   title: { fontSize: 26, fontWeight: '700', color: colors.ink, marginBottom: 4 },
   subtitle: { fontSize: 14, color: colors.textMuted, marginBottom: 28 },
