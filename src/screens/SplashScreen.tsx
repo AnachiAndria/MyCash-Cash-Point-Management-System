@@ -1,14 +1,18 @@
 // SplashScreen.js
 // Interface : COMMUNE (affichée avant la connexion, pour Agent et Gérant)
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Image } from 'react-native';
 import { colors } from '../theme';
 
 export default function SplashScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.logoBox}>
-        <Text style={styles.logoIcon}>💳</Text>
+        <Image 
+          source={require('../../assets/logo-vola.png')} 
+          style={{ width: 40, height: 40, borderRadius: 10 }} 
+          resizeMode="contain"
+          />
       </View>
       <Text style={styles.title}>
         Vola<Text style={{ color: colors.amber }}>+</Text>

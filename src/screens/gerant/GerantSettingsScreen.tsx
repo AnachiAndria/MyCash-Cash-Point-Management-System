@@ -1,25 +1,29 @@
 // src/screens/gerant/GerantSettingsScreen.tsx
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius } from '../../theme';
 import { supabase } from '../../../lib/supabase';
+import ConfirmModal from '../../components/ConfirmModal';
 
 export default function GerantSettingsScreen({ navigation }: any) {
-  
-  const confirmLogout = () => {
-    Alert.alert(
-      "Déconnexion",
-      "Voulez-vous vraiment vous déconnecter ?",
-      [
-        { text: "Non", style: "cancel" },
-        { text: "Oui", onPress: async () => { await supabase.auth.signOut(); } }
-      ]
-    );
+  const [isLogoutModalVisible, setLogoutModalVisible] = useState(false);
+
+  const handleLogout = async () => {
+    setLogoutModalVisible(false);
+    await supabase.auth.signOut();
   };
 
   return (
     <SafeAreaView style={styles.container}>
+      <ConfirmModal
+        visible={isLogoutModalVisible}
+        title="Déconnexion"
+        message="Voulez-vous vraiment vous déconnecter ?"
+        onConfirm={handleLogout}
+        onCancel={() => setLogoutModalVisible(false)}
+      />
+
       <View style={styles.header}><Text style={styles.title}>Paramétrage</Text></View>
       
       <ScrollView contentContainerStyle={styles.body}>
@@ -43,7 +47,7 @@ export default function GerantSettingsScreen({ navigation }: any) {
           <Text style={styles.rowSubText}>Tranche 2 : 50k - 100k → 500 Ar</Text>
         </View>
 
-        <TouchableOpacity style={styles.logoutButton} onPress={confirmLogout}>
+        <TouchableOpacity style={styles.logoutButton} onPress={() => setLogoutModalVisible(true)}>
           <Text style={styles.logoutText}>Se déconnecter</Text>
         </TouchableOpacity>
       </ScrollView>

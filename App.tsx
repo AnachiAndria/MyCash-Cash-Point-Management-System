@@ -9,6 +9,8 @@ import { View, Text, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from './src/theme';
 
+import ResponsiveWrapper from './src/components/ResponsiveWrapper'; // <-- Import ajouté
+
 // Screens Communs
 import SplashScreen from './src/screens/SplashScreen';
 import LoginScreen from './src/screens/LoginScreen';
@@ -136,27 +138,30 @@ export default function App() {
   }
 
   return (
-    <NavigationContainer>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {!session ? (
-          <Stack.Screen name="Login">
-            {(props) => <LoginScreen {...props} onLoginSuccess={() => {}} />}
-          </Stack.Screen>
-        ) : profile?.role === 'agent' ? (
-          <Stack.Screen name="AgentApp">
-            {() => <AgentTabs setSession={setSession} profile={profile} />}
-          </Stack.Screen>
-        ) : (
-          <>
-            <Stack.Screen name="GerantApp">
-              {() => <GerantTabs profile={profile} />}
+    // ENVELOPPE RESPONSIVE ICI
+    <ResponsiveWrapper>
+      <NavigationContainer>
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          {!session ? (
+            <Stack.Screen name="Login">
+              {(props) => <LoginScreen {...props} onLoginSuccess={() => {}} />}
             </Stack.Screen>
-            <Stack.Screen name="GerantReportDetail" component={GerantReportDetailScreen} />
-            <Stack.Screen name="GerantCashPointDetail" component={GerantCashPointDetailScreen} />
-            <Stack.Screen name="GerantAddAgent" component={GerantAddAgentScreen} />
-          </>
-        )}
-      </Stack.Navigator>
-    </NavigationContainer>
+          ) : profile?.role === 'agent' ? (
+            <Stack.Screen name="AgentApp">
+              {() => <AgentTabs setSession={setSession} profile={profile} />}
+            </Stack.Screen>
+          ) : (
+            <>
+              <Stack.Screen name="GerantApp">
+                {() => <GerantTabs profile={profile} />}
+              </Stack.Screen>
+              <Stack.Screen name="GerantReportDetail" component={GerantReportDetailScreen} />
+              <Stack.Screen name="GerantCashPointDetail" component={GerantCashPointDetailScreen} />
+              <Stack.Screen name="GerantAddAgent" component={GerantAddAgentScreen} />
+            </>
+          )}
+        </Stack.Navigator>
+      </NavigationContainer>
+    </ResponsiveWrapper>
   );
 }

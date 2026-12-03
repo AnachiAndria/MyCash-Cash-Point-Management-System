@@ -1,9 +1,10 @@
 // src/screens/agent/AgentHomeScreen.tsx
-import React from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius } from '../../theme';
 import { supabase } from '../../../lib/supabase';
+import ConfirmModal from '../../components/ConfirmModal';
 
 interface AgentHomeScreenProps {
   onNewReport: () => void;
@@ -11,22 +12,25 @@ interface AgentHomeScreenProps {
 }
 
 export default function AgentHomeScreen({ onNewReport, profile }: AgentHomeScreenProps) {
-  
-  const confirmLogout = () => {
-    Alert.alert(
-      "Déconnexion",
-      "Voulez-vous vraiment vous déconnecter ?",
-      [
-        { text: "Non", style: "cancel" },
-        { text: "Oui", onPress: async () => { await supabase.auth.signOut(); } }
-      ]
-    );
+  const [isLogoutModalVisible, setLogoutModalVisible] = useState(false);
+
+  const handleLogout = async () => {
+    setLogoutModalVisible(false);
+    await supabase.auth.signOut();
   };
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* LE MODAL DE CONFIRMATION */}
+      <ConfirmModal
+        visible={isLogoutModalVisible}
+        title="Déconnexion"
+        message="Voulez-vous vraiment vous déconnecter ?"
+        onConfirm={handleLogout}
+        onCancel={() => setLogoutModalVisible(false)}
+      />
+
       <View style={styles.header}>
-        {/* Modifications ici : flexDirection, justifyContent, alignItems, et flex sur le View du texte */}
         <View style={styles.headerTop}>
           <View style={styles.headerTextContainer}>
             <Text style={styles.headerLabel}>Cash point</Text>
@@ -34,8 +38,7 @@ export default function AgentHomeScreen({ onNewReport, profile }: AgentHomeScree
               {profile?.cash_point || 'Non défini'} · {profile?.full_name || 'Agent'}
             </Text>
           </View>
-          
-          <TouchableOpacity onPress={confirmLogout} style={styles.logoutBtn}>
+          <TouchableOpacity onPress={() => setLogoutModalVisible(true)} style={styles.logoutBtn}>
              <Text style={styles.logoutText}>Se déconnecter</Text>
           </TouchableOpacity>
         </View>
@@ -72,40 +75,12 @@ export default function AgentHomeScreen({ onNewReport, profile }: AgentHomeScree
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.cream },
   header: { backgroundColor: colors.ink, padding: 24, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
-  
-  // --- NOUVEAUX STYLES POUR L'EN-TÊTE ---
-  headerTop: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    alignItems: 'flex-start', // Aligne les éléments en haut
-    marginBottom: 16 
-  },
-  headerTextContainer: { 
-    flex: 1, // Permet au texte de prendre l'espace disponible
-    marginRight: 15 // Laisse un peu d'espace entre le texte et le bouton
-  },
+  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
+  headerTextContainer: { flex: 1, marginRight: 15 },
   headerLabel: { color: colors.textOnDarkMuted, fontSize: 12 },
-  headerTitle: { 
-    color: colors.textOnDark, 
-    fontWeight: '700', 
-    fontSize: 19, 
-    flexWrap: 'wrap' // Permet au texte long de passer à la ligne
-  },
-  logoutBtn: {
-    padding: 10, 
-    backgroundColor: colors.inkLight, 
-    borderRadius: 8, 
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center'
-  },
-  logoutText: {
-    color: colors.textOnDark, 
-    fontSize: 11,
-    fontWeight: 'bold'
-  },
-  // --------------------------------------
-
+  headerTitle: { color: colors.textOnDark, fontWeight: '700', fontSize: 19, flexWrap: 'wrap' },
+  logoutBtn: { padding: 10, backgroundColor: colors.inkLight, borderRadius: 8, height: 40, justifyContent: 'center', alignItems: 'center' },
+  logoutText: { color: colors.textOnDark, fontSize: 11, fontWeight: 'bold' },
   summaryCard: { backgroundColor: colors.inkLight, borderRadius: radius.xl, padding: 16 },
   summaryLabel: { color: colors.textOnDarkMuted, fontSize: 12, marginBottom: 4 },
   summaryAmount: { color: colors.textOnDark, fontWeight: '700', fontSize: 26 },
