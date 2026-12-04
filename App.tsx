@@ -5,11 +5,13 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
-import { View, Text, ActivityIndicator } from 'react-native'; 
+import { View, Text, ActivityIndicator, useWindowDimensions } from 'react-native'; 
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from './src/theme';
 
-import ResponsiveWrapper from './src/components/ResponsiveWrapper'; // <-- Import ajouté
+import ResponsiveWrapper from './src/components/ResponsiveWrapper';
+import Sidebar from './src/components/Sidebar';
+import AgentSidebar from './src/components/AgentSidebar'; // <-- Nouvel import
 
 // Screens Communs
 import SplashScreen from './src/screens/SplashScreen';
@@ -31,8 +33,56 @@ import GerantAddAgentScreen from './src/screens/gerant/GerantAddAgentScreen';
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-// --- NAVIGATION AGENT ---
+// --- NAVIGATION AGENT (Version avec Sidebar) ---
 function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
+  const { width } = useWindowDimensions();
+  const isDesktop = width > 768;
+
+  if (isDesktop) {
+    // --- VUE WEB (PC) ---
+    return (
+      <Tab.Navigator screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' } }}>
+        <Tab.Screen name="Accueil">
+          {(props: any) => (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <AgentSidebar navigation={props.navigation} currentRoute="Accueil" />
+              <View style={{ flex: 1, backgroundColor: colors.cream }}>
+                <AgentHomeScreen 
+                  {...props} 
+                  profile={profile} 
+                  onNewReport={() => props.navigation.navigate('Rapports')} 
+                />
+              </View>
+            </View>
+          )}
+        </Tab.Screen>
+        
+        <Tab.Screen name="Rapports">
+          {(props: any) => (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <AgentSidebar navigation={props.navigation} currentRoute="Rapports" />
+              <View style={{ flex: 1, backgroundColor: colors.cream }}>
+                <AgentReportScreen {...props} profile={profile} />
+              </View>
+            </View>
+          )}
+        </Tab.Screen>
+
+        <Tab.Screen name="Paie">
+          {(props: any) => (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <AgentSidebar navigation={props.navigation} currentRoute="Paie" />
+              <View style={{ flex: 1, backgroundColor: colors.cream }}>
+                <AgentPayScreen {...props} />
+              </View>
+            </View>
+          )}
+        </Tab.Screen>
+      </Tab.Navigator>
+    );
+  }
+
+  // --- VUE MOBILE ---
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -58,14 +108,60 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
           />
         )}
       </Tab.Screen>
-      <Tab.Screen name="Rapports" component={AgentReportScreen} />
+      <Tab.Screen name="Rapports">
+        {(props: any) => <AgentReportScreen {...props} profile={profile} />}
+      </Tab.Screen>
       <Tab.Screen name="Paie" component={AgentPayScreen} />
     </Tab.Navigator>
   );
 }
 
-// --- NAVIGATION GERANT ---
+// --- NAVIGATION GERANT (Version avec Sidebar) ---
 function GerantTabs({ profile }: { profile: any }) {
+  const { width } = useWindowDimensions();
+  const isDesktop = width > 768;
+
+  if (isDesktop) {
+    // --- VUE WEB (PC) ---
+    return (
+      <Tab.Navigator screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' } }}>
+        <Tab.Screen name="Accueil">
+          {(props: any) => (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <Sidebar navigation={props.navigation} currentRoute="Accueil" />
+              <View style={{ flex: 1, backgroundColor: colors.cream }}>
+                <GerantHomeScreen {...props} profile={profile} />
+              </View>
+            </View>
+          )}
+        </Tab.Screen>
+        
+        <Tab.Screen name="Rapports">
+          {(props: any) => (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <Sidebar navigation={props.navigation} currentRoute="Rapports" />
+              <View style={{ flex: 1, backgroundColor: colors.cream }}>
+                <GerantHistoryScreen {...props} />
+              </View>
+            </View>
+          )}
+        </Tab.Screen>
+
+        <Tab.Screen name="Profil">
+          {(props: any) => (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <Sidebar navigation={props.navigation} currentRoute="Profil" />
+              <View style={{ flex: 1, backgroundColor: colors.cream }}>
+                <GerantSettingsScreen {...props} />
+              </View>
+            </View>
+          )}
+        </Tab.Screen>
+      </Tab.Navigator>
+    );
+  }
+
+  // --- VUE MOBILE ---
   return (
     <Tab.Navigator 
       screenOptions={({ route }) => ({
@@ -119,7 +215,6 @@ export default function App() {
       setProfile(data);
     } else {
       console.log("Erreur de récupération du profil:", error);
-      // Si on ne trouve pas le profil, on déconnecte l'utilisateur pour éviter les bugs
       await supabase.auth.signOut();
       setProfile(null);
     }
@@ -138,7 +233,6 @@ export default function App() {
   }
 
   return (
-    // ENVELOPPE RESPONSIVE ICI
     <ResponsiveWrapper>
       <NavigationContainer>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
