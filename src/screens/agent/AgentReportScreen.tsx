@@ -1,6 +1,6 @@
 // src/screens/agent/AgentReportScreen.tsx
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, ActivityIndicator, Modal } from 'react-native';
 import { colors, radius } from '../../theme';
 import { supabase } from '../../../lib/supabase';
 
@@ -25,11 +25,9 @@ const MOBILE_MONEY_OPERATORS = [
 ];
 
 const TABS = ['Produits', 'Mobile money', 'Caisse'];
-
-// Les coupures de billets à Madagascar (du plus grand au plus petit)
 const BILLETS = [20000, 10000, 5000, 2000, 1000, 500, 200, 100];
 
-export default function AgentReportScreen({ profile }: { profile: any }) {
+export default function AgentReportScreen({ profile, navigation }: { profile: any, navigation: any }) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [tab, setTab] = useState('Produits');
@@ -43,12 +41,16 @@ export default function AgentReportScreen({ profile }: { profile: any }) {
     AM: { depot: '', retrait: '' },
   });
 
-  // On stocke le nombre de billets pour chaque coupure
   const [billets, setBillets] = useState<Record<number, string>>({
     20000: '', 10000: '', 5000: '', 2000: '', 1000: '', 500: '', 200: '', 100: ''
   });
   
-  const [transferCash, setTransferCash] = useState('');
+  // On n'a plus besoin de transferCash, il est calculé automatiquement
+
+  // État pour la modale de résultat
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalType, setModalType] = useState<'success' | 'error'>('success');
+  const [modalMessage, setModalMessage] = useState('');
 
   useEffect(() => {
     fetchProducts();
@@ -56,7 +58,7 @@ export default function AgentReportScreen({ profile }: { profile: any }) {
 
   async function fetchProducts() {
     setLoading(true);
-    const { data, error } = await supabase.from('products').select('*');
+    const { data } = await supabase.from('products').select('*');
     if (data) {
       setDbProducts(data);
       const initialForm: Record<number, ProductForm> = {};
@@ -68,16 +70,22 @@ export default function AgentReportScreen({ profile }: { profile: any }) {
     setLoading(false);
   }
 
-  // Calcul automatique du total des espèces comptées
   const totalEspeces = Object.entries(billets).reduce((total, [coupure, quantite]) => {
     return total + (Number(coupure) * (Number(quantite) || 0));
   }, 0);
 
+  const showFeedback = (type: 'success' | 'error', message: string) => {
+    setModalType(type);
+    setModalMessage(message);
+    setModalVisible(true);
+  };
+
   const handleSubmit = async () => {
-    if (!profile?.id) return Alert.alert('Erreur', 'Profil agent introuvable.');
+    if (!profile?.id) return showFeedback('error', 'Profil agent introuvable.');
     
     setSubmitting(true);
 
+    // 1. Préparer les données Produits
     const productsPayload = Object.values(productsForm)
       .filter(p => p.initial_stock !== '' || p.added_quantity !== '' || p.returned_quantity !== '')
       .map(p => ({
@@ -87,6 +95,7 @@ export default function AgentReportScreen({ profile }: { profile: any }) {
         returned_quantity: Number(p.returned_quantity) || 0,
       }));
 
+    // 2. Préparer les données Mobile Money
     const mobileMoneyPayload: any[] = [];
     Object.keys(mmData).forEach((operator) => {
       const { depot, retrait } = mmData[operator];
@@ -94,16 +103,18 @@ export default function AgentReportScreen({ profile }: { profile: any }) {
       if (retrait) mobileMoneyPayload.push({ operator, operation_type: 'retrait', amount: Number(retrait) });
     });
 
+    // 3. Préparer les données Caisse
     const payload = {
       agent_id: profile.id,
       date: new Date().toISOString().split('T')[0],
       products: productsPayload,
       mobile_money: mobileMoneyPayload,
-      counted_cash: totalEspeces, // On envoie le total calculé
-      transfer_cash_1: Number(transferCash) || 0,
+      counted_cash: totalEspeces,
+      transfer_cash_1: totalEspeces, // <-- Le versement est automatiquement le total des espèces
       transfer_cash_2: 0,
     };
 
+    // 4. Appeler l'Edge Function
     const { data, error } = await supabase.functions.invoke('calculate-report', {
       body: payload
     });
@@ -111,13 +122,25 @@ export default function AgentReportScreen({ profile }: { profile: any }) {
     setSubmitting(false);
 
     if (error) {
-      Alert.alert('Erreur', error.message);
+      const errorBody = error.name === 'FunctionsHttpError' ? await error.context?.json?.() : null;
+      showFeedback('error', errorBody?.error || error.message);
     } else if (data?.error) {
-      Alert.alert('Erreur de calcul', data.error);
+      showFeedback('error', data.error);
     } else {
-      Alert.alert('Succès', `Rapport envoyé ! Écart de caisse: ${data.cash_variance} Ar`);
+      // SUCCÈS
+      showFeedback('success', `Rapport envoyé ! Écart de caisse: ${data.cash_variance} Ar`);
+      
+      // Réinitialiser le formulaire
       setBillets({ 20000: '', 10000: '', 5000: '', 2000: '', 1000: '', 500: '', 200: '', 100: '' });
-      setTransferCash('');
+      setProductsForm(Object.fromEntries(Object.keys(productsForm).map(k => [k, { product_id: Number(k), initial_stock: '', added_quantity: '', returned_quantity: '' }])));
+      setMmData({ OM: { depot: '', retrait: '' }, MVOLA: { depot: '', retrait: '' }, AM: { depot: '', retrait: '' } });
+    }
+  };
+
+  const handleCloseModal = () => {
+    setModalVisible(false);
+    if (modalType === 'success' && navigation) {
+      navigation.navigate('Accueil');
     }
   };
 
@@ -127,6 +150,19 @@ export default function AgentReportScreen({ profile }: { profile: any }) {
 
   return (
     <SafeAreaView style={styles.container}>
+      <Modal transparent={true} visible={modalVisible} animationType="fade" onRequestClose={handleCloseModal}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalIcon}>{modalType === 'success' ? '✅' : '❌'}</Text>
+            <Text style={styles.modalTitle}>{modalType === 'success' ? 'Succès' : 'Erreur'}</Text>
+            <Text style={styles.modalMessage}>{modalMessage}</Text>
+            <TouchableOpacity style={[styles.modalBtn, modalType === 'success' ? styles.modalBtnSuccess : styles.modalBtnError]} onPress={handleCloseModal}>
+              <Text style={styles.modalBtnText}>{modalType === 'success' ? 'Retour à l\'accueil' : 'Fermer'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       <View style={styles.header}>
         <View style={{ marginBottom: 12 }}>
           <Text style={styles.headerTitle}>Rapport du jour</Text>
@@ -197,22 +233,12 @@ export default function AgentReportScreen({ profile }: { profile: any }) {
         {tab === 'Caisse' && (
           <>
             <Text style={styles.sectionTitle}>Détail des espèces comptées</Text>
-            
-            {/* GRILLE DES BILLETS */}
             {BILLETS.map((coupure) => (
               <View key={coupure} style={styles.billetRow}>
                 <Text style={styles.billetLabel}>Billet de {coupure.toLocaleString('fr-FR')} Ar</Text>
                 <View style={styles.billetInputContainer}>
-                  <TextInput 
-                    style={styles.billetInput} 
-                    keyboardType="numeric" 
-                    placeholder="0"
-                    value={billets[coupure]}
-                    onChangeText={(v) => setBillets({ ...billets, [coupure]: v })}
-                  />
-                  <Text style={styles.billetTotal}>
-                    = {(Number(billets[coupure]) || 0) * coupure} Ar
-                  </Text>
+                  <TextInput style={styles.billetInput} keyboardType="numeric" placeholder="0" value={billets[coupure]} onChangeText={(v) => setBillets({ ...billets, [coupure]: v })} />
+                  <Text style={styles.billetTotal}>= {(Number(billets[coupure]) || 0) * coupure} Ar</Text>
                 </View>
               </View>
             ))}
@@ -224,8 +250,12 @@ export default function AgentReportScreen({ profile }: { profile: any }) {
 
             <Text style={[styles.sectionTitle, { marginTop: 20 }]}>Versement au gérant</Text>
             <View style={styles.caisseRow}>
-              <Text style={styles.rowTitle}>Montant à verser</Text>
-              <TextInput style={styles.caisseInput} keyboardType="numeric" placeholder="0" value={transferCash} onChangeText={setTransferCash} />
+              <Text style={styles.rowTitle}>Montant à verser (automatique)</Text>
+              <TextInput 
+                style={[styles.caisseInput, { backgroundColor: colors.borderLight, color: colors.textMuted }]} 
+                value={`${totalEspeces.toLocaleString('fr-FR')} Ar`} 
+                editable={false} 
+              />
             </View>
           </>
         )}
@@ -261,8 +291,6 @@ const styles = StyleSheet.create({
   qtyInput: { width: 50, textAlign: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 6, padding: 6, fontSize: 13, backgroundColor: colors.cream },
   mmCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 12, gap: 12, marginBottom: 10 },
   badgeCircle: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  
-  // Styles pour les billets
   billetRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 12, marginBottom: 8 },
   billetLabel: { fontSize: 14, fontWeight: '500', color: colors.textDark },
   billetInputContainer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -271,10 +299,18 @@ const styles = StyleSheet.create({
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.inkLight, borderRadius: radius.lg, padding: 16, marginTop: 10, marginBottom: 10 },
   totalLabel: { fontSize: 15, fontWeight: '700', color: colors.textOnDark },
   totalValue: { fontSize: 18, fontWeight: '700', color: colors.jade },
-
   caisseRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 16, marginBottom: 10 },
   caisseInput: { width: 120, textAlign: 'right', borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 8, fontSize: 14, fontWeight: 'bold' },
   footer: { padding: 20, backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.border },
   btnPrimary: { backgroundColor: colors.jade, borderRadius: radius.md, padding: 16, alignItems: 'center' },
   btnPrimaryText: { color: colors.ink, fontWeight: '700', fontSize: 15 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalContent: { backgroundColor: colors.card, borderRadius: radius.xl, padding: 30, width: '100%', maxWidth: 400, alignItems: 'center' },
+  modalIcon: { fontSize: 50, marginBottom: 15 },
+  modalTitle: { fontSize: 20, fontWeight: '700', color: colors.textDark, marginBottom: 10 },
+  modalMessage: { fontSize: 14, color: colors.textMuted, textAlign: 'center', marginBottom: 20 },
+  modalBtn: { width: '100%', padding: 15, borderRadius: radius.md, alignItems: 'center' },
+  modalBtnSuccess: { backgroundColor: colors.jade },
+  modalBtnError: { backgroundColor: colors.red },
+  modalBtnText: { color: colors.ink, fontWeight: '700', fontSize: 15 },
 });

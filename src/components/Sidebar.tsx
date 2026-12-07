@@ -1,3 +1,4 @@
+// src/components/Sidebar.tsx
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { colors, radius } from '../theme';
@@ -6,7 +7,7 @@ export default function Sidebar({ navigation, currentRoute }: { navigation: any,
   const menuItems = [
     { name: 'Tableau de bord', route: 'Accueil', icon: '📊' },
     { name: 'Cash points', route: 'CashPoints', icon: '📍' },
-    { name: 'Rapports', route: 'Rapports', icon: '📋' },
+    { name: 'Rapports reçus', route: 'Rapports', icon: '📋' },
     { name: 'Fiches de paie', route: 'Paie', icon: '💰' },
     { name: 'Paramétrage', route: 'Profil', icon: '⚙️' },
   ];
@@ -22,7 +23,14 @@ export default function Sidebar({ navigation, currentRoute }: { navigation: any,
           <TouchableOpacity
             key={item.route}
             style={[styles.menuItem, currentRoute === item.route && styles.menuItemActive]}
-            onPress={() => navigation.navigate(item.route)}
+            onPress={() => {
+              // Si l'écran n'existe pas encore, on ne fait rien (ou on affiche un message)
+              try {
+                navigation.navigate(item.route);
+              } catch (e) {
+                console.log(`Écran "${item.name}" pas encore disponible.`);
+              }
+            }}
           >
             <Text style={styles.menuIcon}>{item.icon}</Text>
             <Text style={[styles.menuText, currentRoute === item.route && styles.menuTextActive]}>

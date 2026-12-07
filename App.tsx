@@ -11,7 +11,7 @@ import { colors } from './src/theme';
 
 import ResponsiveWrapper from './src/components/ResponsiveWrapper';
 import Sidebar from './src/components/Sidebar';
-import AgentSidebar from './src/components/AgentSidebar'; // <-- Nouvel import
+import AgentSidebar from './src/components/AgentSidebar';
 
 // Screens Communs
 import SplashScreen from './src/screens/SplashScreen';
@@ -26,20 +26,30 @@ import AgentPayScreen from './src/screens/agent/AgentPayScreen';
 import GerantHomeScreen from './src/screens/gerant/GerantHomeScreen';
 import GerantReportDetailScreen from './src/screens/gerant/GerantReportDetailScreen';
 import GerantCashPointDetailScreen from './src/screens/gerant/GerantCashPointDetailScreen';
-import GerantHistoryScreen from './src/screens/gerant/GerantHistoryScreen';
 import GerantSettingsScreen from './src/screens/gerant/GerantSettingsScreen';
 import GerantAddAgentScreen from './src/screens/gerant/GerantAddAgentScreen';
+import GerantReportsScreen from './src/screens/gerant/GerantReportsScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
+const ReportsStack = createNativeStackNavigator(); // <-- Nouveau Stack pour les rapports
 
-// --- NAVIGATION AGENT (Version avec Sidebar) ---
+// --- STACK INTERNE POUR LES RAPPORTS DU GERANT ---
+function GerantReportsStack() {
+  return (
+    <ReportsStack.Navigator screenOptions={{ headerShown: false }}>
+      <ReportsStack.Screen name="GerantReportsList" component={GerantReportsScreen} />
+      <ReportsStack.Screen name="GerantReportDetail" component={GerantReportDetailScreen} />
+    </ReportsStack.Navigator>
+  );
+}
+
+// --- NAVIGATION AGENT ---
 function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
   const { width } = useWindowDimensions();
   const isDesktop = width > 768;
 
   if (isDesktop) {
-    // --- VUE WEB (PC) ---
     return (
       <Tab.Navigator screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' } }}>
         <Tab.Screen name="Accueil">
@@ -47,16 +57,11 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
             <View style={{ flex: 1, flexDirection: 'row' }}>
               <AgentSidebar navigation={props.navigation} currentRoute="Accueil" />
               <View style={{ flex: 1, backgroundColor: colors.cream }}>
-                <AgentHomeScreen 
-                  {...props} 
-                  profile={profile} 
-                  onNewReport={() => props.navigation.navigate('Rapports')} 
-                />
+                <AgentHomeScreen {...props} profile={profile} onNewReport={() => props.navigation.navigate('Rapports')} />
               </View>
             </View>
           )}
         </Tab.Screen>
-        
         <Tab.Screen name="Rapports">
           {(props: any) => (
             <View style={{ flex: 1, flexDirection: 'row' }}>
@@ -67,7 +72,6 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
             </View>
           )}
         </Tab.Screen>
-
         <Tab.Screen name="Paie">
           {(props: any) => (
             <View style={{ flex: 1, flexDirection: 'row' }}>
@@ -82,7 +86,6 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
     );
   }
 
-  // --- VUE MOBILE ---
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -100,13 +103,7 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
       })}
     >
       <Tab.Screen name="Accueil">
-        {(props: any) => (
-          <AgentHomeScreen 
-            {...props} 
-            profile={profile} 
-            onNewReport={() => props.navigation.navigate('Rapports')} 
-          />
-        )}
+        {(props: any) => <AgentHomeScreen {...props} profile={profile} onNewReport={() => props.navigation.navigate('Rapports')} />}
       </Tab.Screen>
       <Tab.Screen name="Rapports">
         {(props: any) => <AgentReportScreen {...props} profile={profile} />}
@@ -116,13 +113,12 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
   );
 }
 
-// --- NAVIGATION GERANT (Version avec Sidebar) ---
+// --- NAVIGATION GERANT ---
 function GerantTabs({ profile }: { profile: any }) {
   const { width } = useWindowDimensions();
   const isDesktop = width > 768;
 
   if (isDesktop) {
-    // --- VUE WEB (PC) ---
     return (
       <Tab.Navigator screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' } }}>
         <Tab.Screen name="Accueil">
@@ -136,12 +132,13 @@ function GerantTabs({ profile }: { profile: any }) {
           )}
         </Tab.Screen>
         
+        {/* ON UTILISE LE STACK INTERNE ICI */}
         <Tab.Screen name="Rapports">
           {(props: any) => (
             <View style={{ flex: 1, flexDirection: 'row' }}>
               <Sidebar navigation={props.navigation} currentRoute="Rapports" />
               <View style={{ flex: 1, backgroundColor: colors.cream }}>
-                <GerantHistoryScreen {...props} />
+                <GerantReportsStack />
               </View>
             </View>
           )}
@@ -161,7 +158,6 @@ function GerantTabs({ profile }: { profile: any }) {
     );
   }
 
-  // --- VUE MOBILE ---
   return (
     <Tab.Navigator 
       screenOptions={({ route }) => ({
@@ -181,7 +177,7 @@ function GerantTabs({ profile }: { profile: any }) {
       <Tab.Screen name="Accueil">
         {(props: any) => <GerantHomeScreen {...props} profile={profile} />}
       </Tab.Screen>
-      <Tab.Screen name="Rapports" component={GerantHistoryScreen} />
+      <Tab.Screen name="Rapports" component={GerantReportsStack} />
       <Tab.Screen name="Profil" component={GerantSettingsScreen} />
     </Tab.Navigator>
   );
@@ -210,7 +206,6 @@ export default function App() {
   async function fetchProfile(userId: string, userEmail: string | undefined) {
     setIsLoadingRole(true);
     const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single();
-    
     if (data) {
       setProfile(data);
     } else {
@@ -249,7 +244,6 @@ export default function App() {
               <Stack.Screen name="GerantApp">
                 {() => <GerantTabs profile={profile} />}
               </Stack.Screen>
-              <Stack.Screen name="GerantReportDetail" component={GerantReportDetailScreen} />
               <Stack.Screen name="GerantCashPointDetail" component={GerantCashPointDetailScreen} />
               <Stack.Screen name="GerantAddAgent" component={GerantAddAgentScreen} />
             </>
