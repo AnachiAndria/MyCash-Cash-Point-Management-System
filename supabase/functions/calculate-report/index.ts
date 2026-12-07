@@ -1,80 +1,90 @@
 // supabase/functions/calculate-report/index.ts
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { corsHeaders } from 'https://esm.sh/@supabase/supabase-js@2/cors' // <-- AJOUT IMPORTANT
-
-// Types pour les données reçues
-interface ProductInput {
-  product_id: number;
-  initial_stock: number;
-  added_quantity: number;
-  returned_quantity: number;
-}
-
-interface MobileMoneyInput {
-  operator: string;
-  operation_type: string;
-  amount: number;
-}
+import { corsHeaders } from 'https://esm.sh/@supabase/supabase-js@2/cors'
 
 Deno.serve(async (req) => {
-  // 1. GESTION DU PREFLIGHT CORS (TRÈS IMPORTANT)
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
 
   try {
-    const { agent_id, cycle_number, date, products, mobile_money, counted_cash, transfer_cash_1, transfer_cash_2 } = await req.json()
+    const body = await req.json();
+    console.log("=== DONNÉES REÇUES ===");
+    console.log("Payload:", JSON.stringify(body));
 
+    const { agent_id, date, products, mobile_money, counted_cash, transfer_cash_1, transfer_cash_2 } = body;
+
+    // MÉTHODE OFFICIELLE SUPABASE POUR LES NOUVELLES CLÉS
+    const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    )
+      secretKeys['default'] ?? ''
+    );
 
-    // --- 1. CRÉATION DU RAPPORT PRINCIPAL ---
+    // TEST : Lire les produits
+    if (products && products.length > 0) {
+      const productIds = products.map((p: any) => Number(p.product_id));
+      console.log("IDs produits:", productIds);
+
+      const { data: dbProducts, error: prodError } = await supabaseAdmin
+        .from('products')
+        .select('*')
+        .in('id', productIds);
+
+      if (prodError) {
+        console.log("ERREUR LECTURE PRODUITS:", JSON.stringify(prodError));
+        throw new Error(`Erreur lecture produits: ${prodError.message}`);
+      }
+      
+      console.log("PRODUITS TROUVÉS:", JSON.stringify(dbProducts));
+
+      if (!dbProducts || dbProducts.length === 0) {
+        throw new Error(`Aucun produit trouvé pour les IDs: ${productIds}. La clé utilisée ne peut pas voir les données.`);
+      }
+    }
+
+    // 1. Créer le rapport
     const { data: report, error: reportError } = await supabaseAdmin
       .from('reports')
       .insert({
-        agent_id,
-        cycle_number,
-        date,
-        counted_cash,
-        transfer_cash_1,
-        transfer_cash_2,
-        status: 'en_attente'
+        agent_id, date, counted_cash, transfer_cash_1, transfer_cash_2, status: 'en_attente'
       })
       .select()
-      .single()
+      .single();
 
-    if (reportError) throw reportError
+    if (reportError) throw new Error(`Erreur création rapport: ${reportError.message}`);
+    console.log("Rapport créé ID:", report.id);
 
     let theoreticalCash = 0;
     let totalProductsRevenue = 0;
+    let totalProductsSold = 0;
     let totalMobileMoneyBonus = 0;
 
-    // --- 2. TRAITEMENT DES PRODUITS ---
+    // 2. Traiter les produits
     if (products && products.length > 0) {
-      const productIds = products.map((p: ProductInput) => p.product_id);
+      const productIds = products.map((p: any) => Number(p.product_id));
       const { data: dbProducts } = await supabaseAdmin
         .from('products')
         .select('*')
         .in('id', productIds);
 
-      const reportLines = products.map((p: ProductInput) => {
-        const dbProd = dbProducts?.find((dp: any) => dp.id === p.product_id);
+      const reportLines = products.map((p: any) => {
+        const dbProd = dbProducts?.find((dp: any) => dp.id === Number(p.product_id));
         if (!dbProd) return null;
 
-        const soldQty = (p.initial_stock + p.added_quantity) - p.returned_quantity;
-        const unitBenefit = dbProd.selling_price - dbProd.purchase_price;
-        const revenue = unitBenefit * soldQty;
+        const soldQty = (Number(p.initial_stock) + Number(p.added_quantity)) - Number(p.returned_quantity);
+        const revenue = (dbProd.selling_price - dbProd.purchase_price) * soldQty;
+        
         totalProductsRevenue += revenue;
-        theoreticalCash += (dbProd.selling_price * soldQty);
+        totalProductsSold += soldQty;
+        theoreticalCash += dbProd.selling_price * soldQty;
 
         return {
           report_id: report.id,
-          product_id: p.product_id,
-          initial_stock: p.initial_stock,
-          added_quantity: p.added_quantity,
-          returned_quantity: p.returned_quantity,
+          product_id: Number(p.product_id),
+          initial_stock: Number(p.initial_stock),
+          added_quantity: Number(p.added_quantity),
+          returned_quantity: Number(p.returned_quantity),
           sold_quantity: soldQty,
           unit_price: dbProd.selling_price,
           total_revenue: revenue,
@@ -84,75 +94,57 @@ Deno.serve(async (req) => {
 
       if (reportLines.length > 0) {
         const { error: linesError } = await supabaseAdmin.from('report_lines').insert(reportLines);
-        if (linesError) throw linesError;
+        if (linesError) throw new Error(`Erreur insertion lignes: ${linesError.message}`);
       }
     }
 
-    // --- 3. TRAITEMENT DU MOBILE MONEY ---
+    // 3. Mobile Money
     if (mobile_money && mobile_money.length > 0) {
       const { data: scales } = await supabaseAdmin.from('bonus_scales').select('*');
-
-      const mmOps = mobile_money.map((op: MobileMoneyInput) => {
-        let calculatedBonus = 0;
+      const mmOps = mobile_money.map((op: any) => {
+        let bonus = 0;
         if (op.operation_type === 'cash') {
-          let rate = 0.05;
-          if (op.operator === 'OM') rate = 0.0425;
-          calculatedBonus = op.amount * rate;
+          bonus = op.amount * (op.operator === 'OM' ? 0.0425 : 0.05);
         } else {
           const scale = scales?.find((s: any) => 
-            s.operator === op.operator && 
-            s.operation_type === op.operation_type &&
-            op.amount >= s.min_amount && 
-            op.amount <= s.max_amount
+            s.operator === op.operator && s.operation_type === op.operation_type &&
+            op.amount >= s.min_amount && op.amount <= s.max_amount
           );
-          if (scale) calculatedBonus = scale.bonus_amount;
+          if (scale) bonus = scale.bonus_amount;
         }
-        totalMobileMoneyBonus += calculatedBonus;
-
+        totalMobileMoneyBonus += bonus;
         return {
-          report_id: report.id,
-          operator: op.operator,
-          operation_type: op.operation_type,
-          amount: op.amount,
-          calculated_bonus: calculatedBonus,
-          calculated_balance: 0,
-          fees: 0
+          report_id: report.id, operator: op.operator, operation_type: op.operation_type,
+          amount: op.amount, calculated_bonus: bonus, calculated_balance: 0, fees: 0
         };
       });
-
-      const { error: mmError } = await supabaseAdmin.from('mobile_money_ops').insert(mmOps);
-      if (mmError) throw mmError;
+      await supabaseAdmin.from('mobile_money_ops').insert(mmOps);
     }
 
-    // --- 4. MISE À JOUR FINALE DU RAPPORT ---
+    // 4. Mettre à jour le rapport
     const cashVariance = theoreticalCash - counted_cash;
 
-    const { error: updateError } = await supabaseAdmin
+    await supabaseAdmin
       .from('reports')
       .update({
         theoretical_cash: theoreticalCash,
         cash_variance: cashVariance,
         total_products_revenue: totalProductsRevenue,
+        total_products_sold: totalProductsSold,
         total_mobile_money_bonus: totalMobileMoneyBonus
       })
       .eq('id', report.id);
 
-    if (updateError) throw updateError;
-
-    // 5. RÉPONSE AVEC LES EN-TÊTES CORS
     return new Response(
       JSON.stringify({ 
-        success: true, 
-        report_id: report.id,
-        cash_variance: cashVariance,
-        products_revenue: totalProductsRevenue,
-        mm_bonus: totalMobileMoneyBonus
+        success: true, report_id: report.id, cash_variance: cashVariance,
+        products_revenue: totalProductsRevenue, mm_bonus: totalMobileMoneyBonus
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
     )
 
   } catch (error) {
-    // RÉPONSE D'ERREUR AVEC LES EN-TÊTES CORS
+    console.log("ERREUR FATALE:", error.message);
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 400,
