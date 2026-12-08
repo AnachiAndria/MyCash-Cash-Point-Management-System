@@ -29,10 +29,13 @@ import GerantCashPointDetailScreen from './src/screens/gerant/GerantCashPointDet
 import GerantSettingsScreen from './src/screens/gerant/GerantSettingsScreen';
 import GerantAddAgentScreen from './src/screens/gerant/GerantAddAgentScreen';
 import GerantReportsScreen from './src/screens/gerant/GerantReportsScreen';
+import GerantPayrollScreen from './src/screens/gerant/GerantPayrollScreen';
+import GerantPayrollDetailScreen from './src/screens/gerant/GerantPayrollDetailScreen';
+import GerantCashPointsScreen from './src/screens/gerant/GerantCashPointsScreen'; // <-- NOUVEL IMPORT
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
-const ReportsStack = createNativeStackNavigator(); // <-- Nouveau Stack pour les rapports
+const ReportsStack = createNativeStackNavigator();
 
 // --- STACK INTERNE POUR LES RAPPORTS DU GERANT ---
 function GerantReportsStack() {
@@ -41,6 +44,28 @@ function GerantReportsStack() {
       <ReportsStack.Screen name="GerantReportsList" component={GerantReportsScreen} />
       <ReportsStack.Screen name="GerantReportDetail" component={GerantReportDetailScreen} />
     </ReportsStack.Navigator>
+  );
+}
+
+// --- STACK INTERNE POUR LES PAIES DU GERANT ---
+const PayrollStack = createNativeStackNavigator();
+function GerantPayrollStack() {
+  return (
+    <PayrollStack.Navigator screenOptions={{ headerShown: false }}>
+      <PayrollStack.Screen name="GerantPayrollList" component={GerantPayrollScreen} />
+      <PayrollStack.Screen name="GerantPayrollDetail" component={GerantPayrollDetailScreen} />
+    </PayrollStack.Navigator>
+  );
+}
+
+// --- STACK INTERNE POUR LES CASH POINTS DU GERANT ---
+const CashPointsStack = createNativeStackNavigator();
+function GerantCashPointsStack() {
+  return (
+    <CashPointsStack.Navigator screenOptions={{ headerShown: false }}>
+      <CashPointsStack.Screen name="GerantCashPointsList" component={GerantCashPointsScreen} />
+      <CashPointsStack.Screen name="GerantCashPointDetail" component={GerantCashPointDetailScreen} />
+    </CashPointsStack.Navigator>
   );
 }
 
@@ -77,7 +102,7 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
             <View style={{ flex: 1, flexDirection: 'row' }}>
               <AgentSidebar navigation={props.navigation} currentRoute="Paie" />
               <View style={{ flex: 1, backgroundColor: colors.cream }}>
-                <AgentPayScreen {...props} />
+                <AgentPayScreen {...props} profile={profile} />
               </View>
             </View>
           )}
@@ -108,7 +133,9 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
       <Tab.Screen name="Rapports">
         {(props: any) => <AgentReportScreen {...props} profile={profile} />}
       </Tab.Screen>
-      <Tab.Screen name="Paie" component={AgentPayScreen} />
+      <Tab.Screen name="Paie">
+        {(props: any) => <AgentPayScreen {...props} profile={profile} />}
+      </Tab.Screen>
     </Tab.Navigator>
   );
 }
@@ -132,13 +159,34 @@ function GerantTabs({ profile }: { profile: any }) {
           )}
         </Tab.Screen>
         
-        {/* ON UTILISE LE STACK INTERNE ICI */}
+        <Tab.Screen name="CashPoints">
+          {(props: any) => (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <Sidebar navigation={props.navigation} currentRoute="CashPoints" />
+              <View style={{ flex: 1, backgroundColor: colors.cream }}>
+                <GerantCashPointsStack />
+              </View>
+            </View>
+          )}
+        </Tab.Screen>
+
         <Tab.Screen name="Rapports">
           {(props: any) => (
             <View style={{ flex: 1, flexDirection: 'row' }}>
               <Sidebar navigation={props.navigation} currentRoute="Rapports" />
               <View style={{ flex: 1, backgroundColor: colors.cream }}>
                 <GerantReportsStack />
+              </View>
+            </View>
+          )}
+        </Tab.Screen>
+
+        <Tab.Screen name="GerantPayroll">
+          {(props: any) => (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <Sidebar navigation={props.navigation} currentRoute="GerantPayroll" />
+              <View style={{ flex: 1, backgroundColor: colors.cream }}>
+                <GerantPayrollStack />
               </View>
             </View>
           )}
@@ -168,7 +216,9 @@ function GerantTabs({ profile }: { profile: any }) {
         tabBarIcon: ({ focused, color }) => {
           let iconName: any;
           if (route.name === 'Accueil') iconName = focused ? 'home' : 'home-outline';
+          else if (route.name === 'CashPoints') iconName = focused ? 'location' : 'location-outline';
           else if (route.name === 'Rapports') iconName = focused ? 'stats-chart' : 'stats-chart-outline';
+          else if (route.name === 'GerantPayroll') iconName = focused ? 'wallet' : 'wallet-outline';
           else if (route.name === 'Profil') iconName = focused ? 'settings' : 'settings-outline';
           return <Ionicons name={iconName} size={22} color={color} />;
         },
@@ -177,7 +227,9 @@ function GerantTabs({ profile }: { profile: any }) {
       <Tab.Screen name="Accueil">
         {(props: any) => <GerantHomeScreen {...props} profile={profile} />}
       </Tab.Screen>
+      <Tab.Screen name="CashPoints" component={GerantCashPointsStack} />
       <Tab.Screen name="Rapports" component={GerantReportsStack} />
+      <Tab.Screen name="GerantPayroll" component={GerantPayrollStack} />
       <Tab.Screen name="Profil" component={GerantSettingsScreen} />
     </Tab.Navigator>
   );

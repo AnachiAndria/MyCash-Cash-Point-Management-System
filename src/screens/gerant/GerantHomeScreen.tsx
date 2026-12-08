@@ -1,17 +1,51 @@
 // src/screens/gerant/GerantHomeScreen.tsx
-import React from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { colors, radius } from '../../theme';
+import { supabase } from '../../../lib/supabase';
 
-interface GerantHomeScreenProps {
-  profile: any;
-  navigation: any;
+interface ProductStat {
+  name: string;
+  appro: number;
+  vente: number;
+  stock: number;
 }
 
-export default function GerantHomeScreen({ navigation, profile }: GerantHomeScreenProps) {
+export default function GerantHomeScreen({ profile, navigation }: { profile: any, navigation: any }) {
+  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<any>(null);
   const { width } = useWindowDimensions();
-  const isDesktop = width > 768; // Détection du mode Web
+  const isDesktop = width > 768;
+
+  const currentMonth = new Date().getMonth() + 1;
+  const currentYear = new Date().getFullYear();
+  const monthName = new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchDashboardStats();
+    }, [])
+  );
+
+  async function fetchDashboardStats() {
+    setLoading(true);
+    const { data, error } = await supabase.functions.invoke('get-dashboard-stats', {
+      body: { month: currentMonth, year: currentYear }
+    });
+
+    if (error) {
+      console.log("Erreur:", error);
+    } else {
+      setStats(data);
+    }
+    setLoading(false);
+  }
+
+  if (loading) {
+    return <View style={styles.center}><ActivityIndicator size="large" color={colors.jade} /></View>;
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -21,7 +55,7 @@ export default function GerantHomeScreen({ navigation, profile }: GerantHomeScre
         <View style={styles.header}>
           <View style={styles.headerTop}>
             <View>
-              <Text style={styles.headerDate}>Novembre 2026</Text>
+              <Text style={styles.headerDate}>{monthName}</Text>
               <Text style={styles.headerTitle}>Tableau de bord</Text>
             </View>
             <TouchableOpacity style={styles.notifBtn}>
@@ -32,12 +66,13 @@ export default function GerantHomeScreen({ navigation, profile }: GerantHomeScre
           <View style={styles.summaryCard}>
             <View>
               <Text style={styles.summaryLabel}>Revenu du mois</Text>
-              <Text style={styles.summaryAmount}>1 098 812 Ar</Text>
-              <Text style={styles.summaryObjective}>73 % objectif</Text>
+              <Text style={styles.summaryAmount}>{stats?.total_revenue?.toLocaleString('fr-FR') || 0} Ar</Text>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <Text style={styles.summaryLabel}>Écart</Text>
-              <Text style={[styles.summaryAmount, { color: colors.amber }]}>-15 000 Ar</Text>
+              <Text style={[styles.summaryAmount, { color: colors.amber }]}>
+                {stats?.total_variance?.toLocaleString('fr-FR') || 0} Ar
+              </Text>
             </View>
           </View>
         </View>
@@ -50,25 +85,23 @@ export default function GerantHomeScreen({ navigation, profile }: GerantHomeScre
           <View style={styles.webHeader}>
             <View>
               <Text style={styles.webTitle}>Tableau de bord</Text>
-              <Text style={styles.webSubtitle}>Novembre 2026 · 6 cash points</Text>
+              <Text style={styles.webSubtitle}>{monthName} · {stats?.agents_count || 0} cash points</Text>
             </View>
             
-            {/* Résumé intégré directement dans le flux */}
             <View style={styles.webSummaryRow}>
               <View style={styles.webSummaryCard}>
                 <Text style={styles.webSummaryLabel}>Revenu du mois</Text>
-                <Text style={styles.webSummaryValue}>1 098 812 Ar</Text>
-                <Text style={styles.webSummaryObjective}>73 % de l'objectif</Text>
+                <Text style={styles.webSummaryValue}>{stats?.total_revenue?.toLocaleString('fr-FR') || 0} Ar</Text>
               </View>
               <View style={styles.webSummaryCard}>
                 <Text style={styles.webSummaryLabel}>Écart cumulé (mois)</Text>
-                <Text style={[styles.webSummaryValue, { color: colors.amber }]}>-15 000 Ar</Text>
-                <Text style={styles.webSummarySub}>2 cycles signalés</Text>
+                <Text style={[styles.webSummaryValue, { color: stats?.total_variance < 0 ? colors.red : colors.jade }]}>
+                  {stats?.total_variance?.toLocaleString('fr-FR') || 0} Ar
+                </Text>
               </View>
               <View style={styles.webSummaryCard}>
                 <Text style={styles.webSummaryLabel}>Versements reçus</Text>
-                <Text style={styles.webSummaryValue}>40 352 Ar</Text>
-                <Text style={styles.webSummarySub}>Cash 1 + Cash 2</Text>
+                <Text style={styles.webSummaryValue}>{stats?.total_transfers?.toLocaleString('fr-FR') || 0} Ar</Text>
               </View>
             </View>
           </View>
@@ -85,30 +118,18 @@ export default function GerantHomeScreen({ navigation, profile }: GerantHomeScre
             <Text style={styles.th}>Stock</Text>
           </View>
 
-          <View style={styles.tr}>
-            <Text style={[styles.td, { flex: 2 }]}>A1000</Text>
-            <Text style={styles.td}>160</Text>
-            <Text style={styles.td}>160</Text>
-            <Text style={styles.td}>0</Text>
-          </View>
-          <View style={styles.tr}>
-            <Text style={[styles.td, { flex: 2 }]}>FIRST</Text>
-            <Text style={styles.td}>540</Text>
-            <Text style={styles.td}>540</Text>
-            <Text style={styles.td}>0</Text>
-          </View>
-          <View style={styles.tr}>
-            <Text style={[styles.td, { flex: 2 }]}>NEWS MENA</Text>
-            <Text style={styles.td}>1 660</Text>
-            <Text style={styles.td}>1 660</Text>
-            <Text style={styles.td}>0</Text>
-          </View>
-          <View style={[styles.tr, { borderBottomWidth: 0 }]}>
-            <Text style={[styles.td, { flex: 2 }]}>GOOD LOOK MENA</Text>
-            <Text style={styles.td}>800</Text>
-            <Text style={styles.td}>800</Text>
-            <Text style={styles.td}>0</Text>
-          </View>
+          {stats?.product_stats?.length === 0 ? (
+            <Text style={styles.emptyText}>Aucun produit vendu ce mois.</Text>
+          ) : (
+            stats?.product_stats?.map((p: ProductStat, index: number) => (
+              <View key={index} style={[styles.tr, index === stats.product_stats.length - 1 && { borderBottomWidth: 0 }]}>
+                <Text style={[styles.td, { flex: 2 }]}>{p.name}</Text>
+                <Text style={styles.td}>{p.appro}</Text>
+                <Text style={styles.td}>{p.vente}</Text>
+                <Text style={styles.td}>{p.stock}</Text>
+              </View>
+            ))
+          )}
         </View>
 
         {/* --- CARTES ÉCART & VERSEMENT --- */}
@@ -117,12 +138,10 @@ export default function GerantHomeScreen({ navigation, profile }: GerantHomeScre
           <View style={[styles.card, { flex: 1, marginRight: 10 }]}>
             <Text style={styles.cardTitle}>ÉCART</Text>
             <View style={styles.ecartRow}>
-              <Text style={styles.ecartText}>Novembre</Text>
-              <Text style={[styles.ecartValue, { color: colors.red }]}>-15 000</Text>
-            </View>
-            <View style={styles.ecartRow}>
-              <Text style={styles.ecartText}>Octobre</Text>
-              <Text style={[styles.ecartValue, { color: colors.jade }]}>0</Text>
+              <Text style={styles.ecartText}>{monthName}</Text>
+              <Text style={[styles.ecartValue, { color: stats?.total_variance < 0 ? colors.red : colors.jade }]}>
+                {stats?.total_variance?.toLocaleString('fr-FR') || 0}
+              </Text>
             </View>
           </View>
 
@@ -130,57 +149,50 @@ export default function GerantHomeScreen({ navigation, profile }: GerantHomeScre
           <View style={[styles.card, { flex: 1 }]}>
             <Text style={styles.cardTitle}>VERSEMENT</Text>
             <View style={styles.ecartRow}>
-              <Text style={styles.ecartText}>Cash 1</Text>
-              <Text style={styles.versementValue}>2 352</Text>
-            </View>
-            <View style={styles.ecartRow}>
-              <Text style={styles.ecartText}>Cash 2</Text>
-              <Text style={styles.versementValue}>38 000</Text>
-            </View>
-            <View style={styles.ecartRow}>
-              <Text style={styles.ecartText}>Sigara</Text>
-              <Text style={styles.versementValue}>233 000</Text>
+              <Text style={styles.ecartText}>Total reçu</Text>
+              <Text style={styles.versementValue}>{stats?.total_transfers?.toLocaleString('fr-FR') || 0}</Text>
             </View>
           </View>
         </View>
 
-        {/* --- REVENU PAR MOIS --- */}
+        {/* --- REVENU PAR MOIS (Graphique) --- */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>REVENU PAR MOIS (CASH 1)</Text>
+          <Text style={styles.cardTitle}>REVENU PAR MOIS</Text>
           
-          {[
-            { mois: 'Mai', val: 873038, pct: 80 },
-            { mois: 'Juin', val: 829053, pct: 75 },
-            { mois: 'Juil.', val: 951046, pct: 85 },
-            { mois: 'Août', val: 924077, pct: 82 },
-            { mois: 'Sept.', val: 1098812, pct: 100 },
-            { mois: 'Nov.', val: 711364, pct: 65 },
-          ].map((item, index) => (
-            <View key={index} style={styles.chartRow}>
-              <Text style={styles.chartLabel}>{item.mois}</Text>
-              <View style={styles.chartBarBg}>
-                <View style={[styles.chartBarFill, { width: `${item.pct}%` }]} />
-              </View>
-              <Text style={styles.chartValue}>{item.val.toLocaleString('fr-FR')}</Text>
-            </View>
-          ))}
+          {stats?.revenue_chart?.length === 0 ? (
+            <Text style={styles.emptyText}>Aucune donnée de revenu.</Text>
+          ) : (
+            stats?.revenue_chart?.map((item: any, index: number) => {
+              const maxRevenue = Math.max(...stats.revenue_chart.map((r: any) => r.revenu), 1);
+              const pct = (item.revenu / maxRevenue) * 100;
+              return (
+                <View key={index} style={styles.chartRow}>
+                  <Text style={styles.chartLabel}>{item.mois}</Text>
+                  <View style={styles.chartBarBg}>
+                    <View style={[styles.chartBarFill, { width: `${pct}%` }]} />
+                  </View>
+                  <Text style={styles.chartValue}>{item.revenu.toLocaleString('fr-FR')}</Text>
+                </View>
+              );
+            })
+          )}
         </View>
 
         {/* --- RÉSUMÉ BAS DE PAGE --- */}
         <View style={[styles.card, styles.bottomSummary]}>
           <View style={styles.bottomItem}>
             <Text style={styles.bottomLabel}>Cash points</Text>
-            <Text style={styles.bottomValue}>6</Text>
+            <Text style={styles.bottomValue}>{stats?.agents_count || 0}</Text>
           </View>
           <View style={styles.bottomDivider} />
           <View style={styles.bottomItem}>
             <Text style={styles.bottomLabel}>Rapports reçus</Text>
-            <Text style={styles.bottomValue}>5/6</Text>
+            <Text style={styles.bottomValue}>{stats?.reports_count || 0}</Text>
           </View>
           <View style={styles.bottomDivider} />
           <View style={styles.bottomItem}>
             <Text style={styles.bottomLabel}>Agents</Text>
-            <Text style={styles.bottomValue}>6</Text>
+            <Text style={styles.bottomValue}>{stats?.agents_count || 0}</Text>
           </View>
         </View>
 
@@ -191,6 +203,7 @@ export default function GerantHomeScreen({ navigation, profile }: GerantHomeScre
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.cream },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.cream },
   
   // --- HEADER MOBILE ---
   header: { backgroundColor: colors.ink, padding: 24, paddingTop: 40, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
@@ -201,7 +214,6 @@ const styles = StyleSheet.create({
   summaryCard: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.inkLight, borderRadius: radius.xl, padding: 20 },
   summaryLabel: { color: colors.textOnDarkMuted, fontSize: 13, marginBottom: 8 },
   summaryAmount: { color: colors.textOnDark, fontWeight: '700', fontSize: 24, marginBottom: 4 },
-  summaryObjective: { color: colors.jade, fontSize: 13, fontWeight: '600' },
 
   // --- HEADER WEB ---
   webHeader: { marginBottom: 20 },
@@ -210,9 +222,7 @@ const styles = StyleSheet.create({
   webSummaryRow: { flexDirection: 'row', gap: 16 },
   webSummaryCard: { flex: 1, backgroundColor: colors.card, padding: 20, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
   webSummaryLabel: { fontSize: 13, color: colors.textMuted, marginBottom: 8 },
-  webSummaryValue: { fontSize: 24, fontWeight: '700', color: colors.textDark, marginBottom: 4 },
-  webSummaryObjective: { fontSize: 12, color: colors.jade, fontWeight: '600' },
-  webSummarySub: { fontSize: 12, color: colors.textMuted },
+  webSummaryValue: { fontSize: 24, fontWeight: '700', color: colors.textDark },
 
   // --- CORPS ---
   body: { padding: 20, gap: 16 },
@@ -224,6 +234,7 @@ const styles = StyleSheet.create({
   th: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.textMuted, textAlign: 'right' },
   tr: { flexDirection: 'row', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
   td: { flex: 1, fontSize: 14, color: colors.textDark, textAlign: 'right' },
+  emptyText: { textAlign: 'center', color: colors.textMuted, padding: 20 },
 
   // Écart & Versement
   row: { flexDirection: 'row' },
