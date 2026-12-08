@@ -8,7 +8,7 @@ export default function Sidebar({ navigation, currentRoute }: { navigation: any,
     { name: 'Tableau de bord', route: 'Accueil', icon: '📊' },
     { name: 'Cash points', route: 'CashPoints', icon: '📍' },
     { name: 'Rapports reçus', route: 'Rapports', icon: '📋' },
-    { name: 'Fiches de paie', route: 'Paie', icon: '💰' },
+    { name: 'Fiches de paie', route: 'GerantPayroll', icon: '💰' },
     { name: 'Paramétrage', route: 'Profil', icon: '⚙️' },
   ];
 
