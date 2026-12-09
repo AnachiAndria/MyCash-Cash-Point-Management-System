@@ -3,15 +3,26 @@ import React, { useState, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { colors, radius } from '../../theme';
+import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
 
-interface ProductStat {
-  name: string;
-  appro: number;
-  vente: number;
-  stock: number;
-}
+const COLORS = {
+  bg: '#F8F7F4',
+  card: '#FFFFFF',
+  text: '#1A1D29',
+  textMuted: '#8B8FA3',
+  purple: '#6C5CE7',
+  purpleLight: '#EFE9FE',
+  green: '#A8E063',
+  greenDark: '#1A1D29',
+  red: '#E74C3C',
+  border: '#E5E5EA',
+  chartBg: '#1A1D29',
+  chartBar: '#8B7FD9',
+  chartBarActive: '#A8E063',
+};
+
+const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
 export default function GerantHomeScreen({ profile, navigation }: { profile: any, navigation: any }) {
   const [loading, setLoading] = useState(true);
@@ -19,14 +30,19 @@ export default function GerantHomeScreen({ profile, navigation }: { profile: any
   const { width } = useWindowDimensions();
   const isDesktop = width > 768;
 
-  const currentMonth = new Date().getMonth() + 1;
-  const currentYear = new Date().getFullYear();
-  const monthName = new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  const [currentDate, setCurrentDate] = useState(new Date());
+  const currentMonth = currentDate.getMonth() + 1;
+  const currentYear = currentDate.getFullYear();
+  const monthName = currentDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+
+  // État pour le tooltip au survol
+  const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
+  const [hoveredRevenue, setHoveredRevenue] = useState<number>(0);
 
   useFocusEffect(
     useCallback(() => {
       fetchDashboardStats();
-    }, [])
+    }, [currentMonth, currentYear])
   );
 
   async function fetchDashboardStats() {
@@ -43,156 +59,210 @@ export default function GerantHomeScreen({ profile, navigation }: { profile: any
     setLoading(false);
   }
 
+  function changeMonth(delta: number) {
+    const newDate = new Date(currentDate);
+    newDate.setMonth(newDate.getMonth() + delta);
+    setCurrentDate(newDate);
+  }
+
+  const normalize = (s: string) => s.toLowerCase().replace('.', '');
+
+  const maxRevenue = stats?.revenue_chart?.length > 0 
+    ? Math.max(...stats.revenue_chart.map((r: any) => r.revenu), 1) 
+    : 1;
+
   if (loading) {
-    return <View style={styles.center}><ActivityIndicator size="large" color={colors.jade} /></View>;
+    return <View style={styles.center}><ActivityIndicator size="large" color={COLORS.purple} /></View>;
   }
 
   return (
     <SafeAreaView style={styles.container}>
-      
-      {/* --- EN-TÊTE FONCÉ (Caché sur Web) --- */}
-      {!isDesktop && (
-        <View style={styles.header}>
-          <View style={styles.headerTop}>
-            <View>
-              <Text style={styles.headerDate}>{monthName}</Text>
-              <Text style={styles.headerTitle}>Tableau de bord</Text>
-            </View>
-            <TouchableOpacity style={styles.notifBtn}>
-              <Text style={{fontSize: 20}}>🔔</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.summaryCard}>
-            <View>
-              <Text style={styles.summaryLabel}>Revenu du mois</Text>
-              <Text style={styles.summaryAmount}>{stats?.total_revenue?.toLocaleString('fr-FR') || 0} Ar</Text>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={styles.summaryLabel}>Écart</Text>
-              <Text style={[styles.summaryAmount, { color: colors.amber }]}>
-                {stats?.total_variance?.toLocaleString('fr-FR') || 0} Ar
-              </Text>
-            </View>
-          </View>
-        </View>
-      )}
-
       <ScrollView contentContainerStyle={styles.body}>
         
-        {/* --- EN-TÊTE WEB (Visible uniquement sur PC) --- */}
-        {isDesktop && (
-          <View style={styles.webHeader}>
-            <View>
-              <Text style={styles.webTitle}>Tableau de bord</Text>
-              <Text style={styles.webSubtitle}>{monthName} · {stats?.agents_count || 0} cash points</Text>
+        {/* HEADER */}
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.title}>Pilotage du réseau</Text>
+            <Text style={styles.subtitle}>Suivez les revenus, le stock et les écarts de vos cash points.</Text>
+          </View>
+          
+          <View style={styles.monthSelector}>
+            <TouchableOpacity onPress={() => changeMonth(-1)} style={styles.monthBtn}>
+              <Ionicons name="chevron-back" size={16} color={COLORS.text} />
+            </TouchableOpacity>
+            <View style={styles.monthDisplay}>
+              <Ionicons name="calendar-outline" size={16} color={COLORS.purple} />
+              <Text style={styles.monthText}>{monthName}</Text>
+            </View>
+            <TouchableOpacity onPress={() => changeMonth(1)} style={styles.monthBtn}>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.text} />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* SUMMARY CARDS */}
+        <View style={styles.summaryRow}>
+          <View style={styles.summaryCard}>
+            <View style={styles.summaryHeader}>
+              <Text style={styles.summaryLabel}>Revenu du mois</Text>
+              <Ionicons name="trending-up" size={18} color={COLORS.purple} />
+            </View>
+            <Text style={styles.summaryValue}>{stats?.total_revenue?.toLocaleString('fr-FR') || 0} Ar</Text>
+            <Text style={styles.summarySub}>83 % de l'objectif mensuel</Text>
+          </View>
+          <View style={styles.summaryCard}>
+            <View style={styles.summaryHeader}>
+              <Text style={styles.summaryLabel}>Écart de caisse</Text>
+              <Ionicons name="flag-outline" size={18} color={COLORS.red} />
+            </View>
+            <Text style={[styles.summaryValue, { color: COLORS.red }]}>{stats?.total_variance?.toLocaleString('fr-FR') || 0} Ar</Text>
+            <Text style={styles.summarySub}>2 cycles à contrôler</Text>
+          </View>
+          <View style={styles.summaryCard}>
+            <View style={styles.summaryHeader}>
+              <Text style={styles.summaryLabel}>Rapports à valider</Text>
+              <Ionicons name="document-text-outline" size={18} color={COLORS.textMuted} />
+            </View>
+            <Text style={styles.summaryValue}>{stats?.reports_count || 0} rapports</Text>
+            <Text style={styles.summarySub}>Tous cash points</Text>
+          </View>
+        </View>
+
+        {/* GRAPHIQUE + VERSEMENTS */}
+        <View style={styles.chartRow}>
+          <View style={[styles.card, styles.chartCard, { flex: 2 }]}>
+            <View style={styles.cardHeader}>
+              <View>
+                <Text style={styles.cardTitle}>Revenus mensuels</Text>
+                <Text style={styles.cardSubtitle}>{currentYear} / Revenu réalisé en ariary</Text>
+              </View>
+              <View style={styles.legend}>
+                <View style={styles.legendDot} />
+                <Text style={styles.legendText}>{monthName.split(' ')[0]}</Text>
+              </View>
             </View>
             
-            <View style={styles.webSummaryRow}>
-              <View style={styles.webSummaryCard}>
-                <Text style={styles.webSummaryLabel}>Revenu du mois</Text>
-                <Text style={styles.webSummaryValue}>{stats?.total_revenue?.toLocaleString('fr-FR') || 0} Ar</Text>
-              </View>
-              <View style={styles.webSummaryCard}>
-                <Text style={styles.webSummaryLabel}>Écart cumulé (mois)</Text>
-                <Text style={[styles.webSummaryValue, { color: stats?.total_variance < 0 ? colors.red : colors.jade }]}>
-                  {stats?.total_variance?.toLocaleString('fr-FR') || 0} Ar
-                </Text>
-              </View>
-              <View style={styles.webSummaryCard}>
-                <Text style={styles.webSummaryLabel}>Versements reçus</Text>
-                <Text style={styles.webSummaryValue}>{stats?.total_transfers?.toLocaleString('fr-FR') || 0} Ar</Text>
-              </View>
+            <View style={styles.chartArea}>
+              {MONTHS.map((m, index) => {
+                const monthData = stats?.revenue_chart?.find((r: any) => normalize(r.mois) === normalize(m));
+                const revenue = monthData?.revenu || 0;
+                const pct = (revenue / maxRevenue) * 100;
+                const isActive = index === currentMonth - 1;
+                const isHovered = hoveredMonth === m;
+                
+                return (
+                  <View 
+                    key={m} 
+                    style={styles.barColumn}
+                    // @ts-ignore
+                    onMouseEnter={() => {
+                      setHoveredMonth(m);
+                      setHoveredRevenue(revenue);
+                    }}
+                    // @ts-ignore
+                    onMouseLeave={() => {
+                      setHoveredMonth(null);
+                      setHoveredRevenue(0);
+                    }}
+                  >
+                    {/* TOOLTIP */}
+                    {isHovered && (
+                      <View style={styles.tooltip}>
+                        <Text style={styles.tooltipText}>{revenue.toLocaleString('fr-FR')} Ar</Text>
+                      </View>
+                    )}
+                    <View style={[styles.bar, { 
+                      height: `${Math.max(pct, 5)}%`, 
+                      backgroundColor: isActive ? COLORS.chartBarActive : COLORS.chartBar 
+                    }]} />
+                    <Text style={[styles.barLabel, isActive && { color: COLORS.chartBarActive, fontWeight: '700' }]}>{m}</Text>
+                  </View>
+                );
+              })}
             </View>
           </View>
-        )}
 
-        {/* --- TABLEAU DES PRODUITS --- */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>PRODUITS · APPRO / VENTE / STOCK</Text>
-          
-          <View style={styles.tableHeader}>
-            <Text style={[styles.th, { flex: 2 }]}>Produit</Text>
-            <Text style={styles.th}>Appro</Text>
-            <Text style={styles.th}>Vente</Text>
-            <Text style={styles.th}>Stock</Text>
+          <View style={[styles.card, { flex: 1 }]}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Versements</Text>
+              <Text style={styles.cardSubtitle}>{monthName}</Text>
+            </View>
+            <Text style={styles.versementInfo}>Espèces remises au gérant</Text>
+            
+            {stats?.transfers_list?.length === 0 ? (
+              <Text style={styles.emptyText}>Aucun versement ce mois.</Text>
+            ) : (
+              stats?.transfers_list?.map((t: any, index: number) => {
+                const pct = (t.total / (stats.total_transfers || 1)) * 100;
+                return (
+                  <View key={index} style={styles.progressBlock}>
+                    <View style={styles.progressHeader}>
+                      <Text style={styles.progressLabel}>{t.cash_point}</Text>
+                      <Text style={styles.progressValue}>{t.total.toLocaleString('fr-FR')} Ar</Text>
+                      <Text style={styles.progressPct}>{Math.round(pct)}%</Text>
+                    </View>
+                    <View style={styles.progressBarBg}>
+                      <View style={[styles.progressBarFill, { width: `${pct}%` }]} />
+                    </View>
+                    <Text style={styles.progressAgent}>Agent : {t.agent_name}</Text>
+                  </View>
+                );
+              })
+            )}
           </View>
+        </View>
 
-          {stats?.product_stats?.length === 0 ? (
-            <Text style={styles.emptyText}>Aucun produit vendu ce mois.</Text>
-          ) : (
-            stats?.product_stats?.map((p: ProductStat, index: number) => (
-              <View key={index} style={[styles.tr, index === stats.product_stats.length - 1 && { borderBottomWidth: 0 }]}>
-                <Text style={[styles.td, { flex: 2 }]}>{p.name}</Text>
+        {/* TABLEAU PRODUITS + TOP AGENTS */}
+        <View style={styles.chartRow}>
+          <View style={[styles.card, { flex: 2 }]}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Stocks par produit</Text>
+              <Text style={styles.cardSubtitle}>{monthName}</Text>
+            </View>
+            
+            <View style={styles.tableHeader}>
+              <Text style={[styles.th, { flex: 2, textAlign: 'left' }]}>PRODUIT</Text>
+              <Text style={styles.th}>APPRO</Text>
+              <Text style={styles.th}>VENTE</Text>
+              <Text style={styles.th}>STOCK</Text>
+            </View>
+
+            {stats?.product_stats?.map((p: any, index: number) => (
+              <View key={index} style={styles.tr}>
+                <Text style={[styles.td, { flex: 2, textAlign: 'left', fontWeight: '600' }]}>{p.name}</Text>
                 <Text style={styles.td}>{p.appro}</Text>
                 <Text style={styles.td}>{p.vente}</Text>
                 <Text style={styles.td}>{p.stock}</Text>
               </View>
-            ))
-          )}
-        </View>
-
-        {/* --- CARTES ÉCART & VERSEMENT --- */}
-        <View style={styles.row}>
-          {/* Carte Écart */}
-          <View style={[styles.card, { flex: 1, marginRight: 10 }]}>
-            <Text style={styles.cardTitle}>ÉCART</Text>
-            <View style={styles.ecartRow}>
-              <Text style={styles.ecartText}>{monthName}</Text>
-              <Text style={[styles.ecartValue, { color: stats?.total_variance < 0 ? colors.red : colors.jade }]}>
-                {stats?.total_variance?.toLocaleString('fr-FR') || 0}
-              </Text>
-            </View>
+            ))}
           </View>
 
-          {/* Carte Versement */}
           <View style={[styles.card, { flex: 1 }]}>
-            <Text style={styles.cardTitle}>VERSEMENT</Text>
-            <View style={styles.ecartRow}>
-              <Text style={styles.ecartText}>Total reçu</Text>
-              <Text style={styles.versementValue}>{stats?.total_transfers?.toLocaleString('fr-FR') || 0}</Text>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Top Agents</Text>
+              <Text style={styles.cardSubtitle}>{monthName}</Text>
             </View>
-          </View>
-        </View>
+            
+            <View style={styles.tableHeader}>
+              <Text style={[styles.th, { flex: 1, textAlign: 'left' }]}>AGENT</Text>
+              <Text style={styles.th}>REVENU</Text>
+            </View>
 
-        {/* --- REVENU PAR MOIS (Graphique) --- */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>REVENU PAR MOIS</Text>
-          
-          {stats?.revenue_chart?.length === 0 ? (
-            <Text style={styles.emptyText}>Aucune donnée de revenu.</Text>
-          ) : (
-            stats?.revenue_chart?.map((item: any, index: number) => {
-              const maxRevenue = Math.max(...stats.revenue_chart.map((r: any) => r.revenu), 1);
-              const pct = (item.revenu / maxRevenue) * 100;
-              return (
-                <View key={index} style={styles.chartRow}>
-                  <Text style={styles.chartLabel}>{item.mois}</Text>
-                  <View style={styles.chartBarBg}>
-                    <View style={[styles.chartBarFill, { width: `${pct}%` }]} />
+            {stats?.top_agents?.length === 0 ? (
+              <Text style={styles.emptyText}>Aucun agent ce mois.</Text>
+            ) : (
+              stats?.top_agents?.map((a: any, index: number) => (
+                <View key={index} style={styles.tr}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.td, { textAlign: 'left', fontWeight: '600' }]}>{a.name}</Text>
+                    <Text style={{ fontSize: 11, color: COLORS.textMuted }}>{a.cash_point}</Text>
                   </View>
-                  <Text style={styles.chartValue}>{item.revenu.toLocaleString('fr-FR')}</Text>
+                  <Text style={[styles.td, { color: COLORS.purple, fontWeight: '700' }]}>
+                    {a.revenue.toLocaleString('fr-FR')} Ar
+                  </Text>
                 </View>
-              );
-            })
-          )}
-        </View>
-
-        {/* --- RÉSUMÉ BAS DE PAGE --- */}
-        <View style={[styles.card, styles.bottomSummary]}>
-          <View style={styles.bottomItem}>
-            <Text style={styles.bottomLabel}>Cash points</Text>
-            <Text style={styles.bottomValue}>{stats?.agents_count || 0}</Text>
-          </View>
-          <View style={styles.bottomDivider} />
-          <View style={styles.bottomItem}>
-            <Text style={styles.bottomLabel}>Rapports reçus</Text>
-            <Text style={styles.bottomValue}>{stats?.reports_count || 0}</Text>
-          </View>
-          <View style={styles.bottomDivider} />
-          <View style={styles.bottomItem}>
-            <Text style={styles.bottomLabel}>Agents</Text>
-            <Text style={styles.bottomValue}>{stats?.agents_count || 0}</Text>
+              ))
+            )}
           </View>
         </View>
 
@@ -202,58 +272,59 @@ export default function GerantHomeScreen({ profile, navigation }: { profile: any
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.cream },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.cream },
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.bg },
+  body: { padding: 32, gap: 24 },
   
-  // --- HEADER MOBILE ---
-  header: { backgroundColor: colors.ink, padding: 24, paddingTop: 40, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
-  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
-  headerDate: { color: colors.textOnDarkMuted, fontSize: 13, marginBottom: 4 },
-  headerTitle: { color: colors.textOnDark, fontWeight: '700', fontSize: 22 },
-  notifBtn: { backgroundColor: colors.inkLight, padding: 10, borderRadius: 12 },
-  summaryCard: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.inkLight, borderRadius: radius.xl, padding: 20 },
-  summaryLabel: { color: colors.textOnDarkMuted, fontSize: 13, marginBottom: 8 },
-  summaryAmount: { color: colors.textOnDark, fontWeight: '700', fontSize: 24, marginBottom: 4 },
-
-  // --- HEADER WEB ---
-  webHeader: { marginBottom: 20 },
-  webTitle: { fontSize: 24, fontWeight: '700', color: colors.textDark, marginBottom: 4 },
-  webSubtitle: { fontSize: 14, color: colors.textMuted, marginBottom: 20 },
-  webSummaryRow: { flexDirection: 'row', gap: 16 },
-  webSummaryCard: { flex: 1, backgroundColor: colors.card, padding: 20, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
-  webSummaryLabel: { fontSize: 13, color: colors.textMuted, marginBottom: 8 },
-  webSummaryValue: { fontSize: 24, fontWeight: '700', color: colors.textDark },
-
-  // --- CORPS ---
-  body: { padding: 20, gap: 16 },
-  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: colors.border },
-  cardTitle: { fontSize: 11, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', marginBottom: 16 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
+  title: { fontSize: 28, fontWeight: '800', color: COLORS.text },
+  subtitle: { fontSize: 14, color: COLORS.textMuted, marginTop: 4 },
   
-  // Tableau
-  tableHeader: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 8, marginBottom: 8 },
-  th: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.textMuted, textAlign: 'right' },
-  tr: { flexDirection: 'row', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
-  td: { flex: 1, fontSize: 14, color: colors.textDark, textAlign: 'right' },
-  emptyText: { textAlign: 'center', color: colors.textMuted, padding: 20 },
+  monthSelector: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.card, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border, padding: 4 },
+  monthBtn: { padding: 6 },
+  monthDisplay: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
+  monthText: { fontSize: 14, fontWeight: '600', color: COLORS.text, textTransform: 'capitalize' },
 
-  // Écart & Versement
-  row: { flexDirection: 'row' },
-  ecartRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
-  ecartText: { fontSize: 14, color: colors.textDark },
-  ecartValue: { fontSize: 14, fontWeight: '700' },
-  versementValue: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  summaryRow: { flexDirection: 'row', gap: 16 },
+  summaryCard: { flex: 1, backgroundColor: COLORS.card, borderRadius: 12, padding: 20, borderWidth: 1, borderColor: COLORS.border },
+  summaryHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  summaryLabel: { fontSize: 14, color: COLORS.textMuted, fontWeight: '500' },
+  summaryValue: { fontSize: 28, fontWeight: '700', color: COLORS.text },
+  summarySub: { fontSize: 12, color: COLORS.textMuted, marginTop: 4 },
 
-  // Graphique
-  chartRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  chartLabel: { width: 40, fontSize: 13, color: colors.textDark },
-  chartBarBg: { flex: 1, height: 8, backgroundColor: colors.borderLight, borderRadius: 4, marginHorizontal: 10, overflow: 'hidden' },
-  chartBarFill: { height: 8, backgroundColor: colors.jade, borderRadius: 4 },
-  chartValue: { width: 80, fontSize: 13, color: colors.textMuted, textAlign: 'right' },
+  chartRow: { flexDirection: 'row', gap: 16 },
+  card: { backgroundColor: COLORS.card, borderRadius: 12, padding: 20, borderWidth: 1, borderColor: COLORS.border },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
+  cardSubtitle: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
 
-  // Bottom
-  bottomSummary: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 20 },
-  bottomItem: { flex: 1, alignItems: 'center' },
-  bottomLabel: { fontSize: 12, color: colors.textMuted, marginBottom: 4 },
-  bottomValue: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  bottomDivider: { width: 1, height: 30, backgroundColor: colors.border },
+  chartCard: { backgroundColor: COLORS.chartBg },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.chartBarActive },
+  legendText: { fontSize: 12, color: COLORS.chartBarActive, fontWeight: '600' },
+  
+  chartArea: { flexDirection: 'row', height: 200, alignItems: 'flex-end', gap: 8, marginTop: 20 },
+  barColumn: { flex: 1, alignItems: 'center', height: '100%', justifyContent: 'flex-end', position: 'relative' },
+  bar: { width: '70%', borderRadius: 4, minHeight: 20 },
+  barLabel: { fontSize: 10, color: COLORS.textMuted, marginTop: 8 },
+
+  // Styles pour le tooltip
+  tooltip: { position: 'absolute', top: -30, backgroundColor: COLORS.text, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 6, zIndex: 10 },
+  tooltipText: { color: '#FFFFFF', fontSize: 11, fontWeight: '600' },
+
+  versementInfo: { fontSize: 12, color: COLORS.textMuted, marginBottom: 16 },
+  progressBlock: { marginBottom: 16 },
+  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  progressLabel: { fontSize: 13, fontWeight: '600', color: COLORS.text, flex: 1 },
+  progressValue: { fontSize: 13, fontWeight: '700', color: COLORS.purple },
+  progressPct: { fontSize: 13, fontWeight: '700', color: COLORS.purple, marginLeft: 8 },
+  progressBarBg: { height: 8, backgroundColor: COLORS.purpleLight, borderRadius: 4, overflow: 'hidden' },
+  progressBarFill: { height: 8, backgroundColor: COLORS.purple, borderRadius: 4 },
+  progressAgent: { fontSize: 11, color: COLORS.textMuted, marginTop: 4 },
+
+  tableHeader: { flexDirection: 'row', backgroundColor: '#F8F7F4', padding: 8, borderRadius: 6, marginBottom: 4 },
+  th: { flex: 1, fontSize: 10, fontWeight: '700', color: COLORS.textMuted, textAlign: 'right', textTransform: 'uppercase' },
+  tr: { flexDirection: 'row', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F8F7F4' },
+  td: { flex: 1, fontSize: 13, color: COLORS.text, textAlign: 'right' },
+  emptyText: { textAlign: 'center', color: COLORS.textMuted, padding: 20 },
 });
