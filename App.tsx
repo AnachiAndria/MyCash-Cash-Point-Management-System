@@ -53,7 +53,6 @@ function GerantPayrollStack() {
   return (
     <PayrollStack.Navigator screenOptions={{ headerShown: false }}>
       <PayrollStack.Screen name="GerantPayrollList" component={GerantPayrollScreen} />
-      <PayrollStack.Screen name="GerantPayrollDetail" component={GerantPayrollDetailScreen} />
     </PayrollStack.Navigator>
   );
 }

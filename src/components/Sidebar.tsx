@@ -1,7 +1,9 @@
 // src/components/Sidebar.tsx
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { supabase } from '../../lib/supabase';
+import ConfirmModal from './ConfirmModal'; // <-- AJOUT
 
 const COLORS = {
   bg: '#F8F7F4',
@@ -10,9 +12,12 @@ const COLORS = {
   activeBg: '#EFE9FE',
   activeText: '#6C5CE7',
   border: '#E5E5EA',
+  red: '#E74C3C',
 };
 
 export default function Sidebar({ navigation, currentRoute }: { navigation: any, currentRoute: string }) {
+  const [isLogoutModalVisible, setLogoutModalVisible] = useState(false); // <-- AJOUT
+
   const menuItems = [
     { name: 'Pilotage', route: 'Accueil', icon: 'grid-outline' },
     { name: 'Rapports', route: 'Rapports', icon: 'document-text-outline' },
@@ -21,8 +26,22 @@ export default function Sidebar({ navigation, currentRoute }: { navigation: any,
     { name: 'Paramétrage', route: 'Profil', icon: 'settings-outline' },
   ];
 
+  const handleLogout = async () => {
+    setLogoutModalVisible(false);
+    await supabase.auth.signOut();
+  };
+
   return (
     <View style={styles.sidebar}>
+      {/* MODALE DE DÉCONNEXION */}
+      <ConfirmModal
+        visible={isLogoutModalVisible}
+        title="Déconnexion"
+        message="Voulez-vous vraiment vous déconnecter ?"
+        onConfirm={handleLogout}
+        onCancel={() => setLogoutModalVisible(false)}
+      />
+
       {/* LOGO */}
       <View style={styles.logoContainer}>
         <View style={styles.logoIcon}>
@@ -62,15 +81,20 @@ export default function Sidebar({ navigation, currentRoute }: { navigation: any,
         })}
       </View>
 
-      {/* FOOTER */}
+      {/* FOOTER avec bouton déconnexion */}
       <View style={styles.footer}>
-        <View style={styles.footerIcon}>
-          <Ionicons name="shield-checkmark" size={18} color="#6C5CE7" />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+          <View style={styles.footerIcon}>
+            <Ionicons name="shield-checkmark" size={18} color={COLORS.activeText} />
+          </View>
+          <View>
+            <Text style={styles.footerTitle}>Compte gérant</Text>
+            <Text style={styles.footerSub}>Accès au réseau</Text>
+          </View>
         </View>
-        <View>
-          <Text style={styles.footerTitle}>Compte gérant</Text>
-          <Text style={styles.footerSub}>Accès au réseau</Text>
-        </View>
+        <TouchableOpacity onPress={() => setLogoutModalVisible(true)} style={styles.logoutBtn}>
+          <Ionicons name="log-out-outline" size={20} color={COLORS.red} />
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -141,4 +165,9 @@ const styles = StyleSheet.create({
   },
   footerTitle: { fontSize: 13, fontWeight: '700', color: COLORS.text },
   footerSub: { fontSize: 11, color: COLORS.textMuted },
+  logoutBtn: {
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: '#FBE9E9',
+  },
 });
