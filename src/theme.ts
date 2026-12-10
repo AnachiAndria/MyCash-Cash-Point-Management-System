@@ -1,31 +1,41 @@
-// src/theme.ts
+// src/theme.ts — palette unique de l'application, cohérente avec le Login
 export const colors = {
-  ink: '#0E2A24',        
-  inkLight: '#143A32',   
-  jade: '#1FAA6D',       
-  jadeSoft: '#E7F5EC',   
-  amber: '#E7A33E',      
-  amberSoft: '#FCEFDD',
+  // Fond sombre (sidebar, carte "Rapport du jour")
+  ink: '#1E1C3B',
+  inkLight: '#2A2750',
+
+  // Accent citron vert (logo, menu actif, badges de succès)
+  jade: '#D7FB6D',
+  jadeSoft: '#F2FBDD',
+
+  // Accent violet (boutons primaires : Se connecter, Enregistrer un versement)
+  violet: '#4D3FE0',
+  violetSoft: '#EDEBFC',
+
+  // Fonds clairs
+  cream: '#F3F1EA',
+  card: '#FFFFFF',
+  border: '#E8E5DC',
+
+  // Textes sur fond clair
+  textDark: '#1E1C3B',
+  textMuted: '#6B6F76',
+
+  // Textes sur fond sombre
+  textOnDark: '#FFFFFF',
+  textOnDarkMuted: '#B6B3C9',
+
+  // États
   red: '#D9534F',
   redSoft: '#FBE9E9',
-  cream: '#F7F3E9',       
-  card: '#FFFDF8',        
-  border: '#ECE6D7',
-  borderLight: '#F1EEE2',
-  textDark: '#0E2A24',
-  textMuted: '#8B968F',
-  textOnDark: '#FAF8F2',
-  textOnDarkMuted: '#9FC2B6',
+  amber: '#E7A33E',
+  amberSoft: '#FCEFDD',
 };
 
-export const spacing = { xs: 4, sm: 8, md: 14, lg: 20, xl: 24 };
-
-export const radius = { sm: 9, md: 12, lg: 16, xl: 18, pill: 999 };
-
-export const typography = {
-  title: { fontWeight: '700', fontSize: 19, color: colors.textDark },
-  heading: { fontWeight: '700', fontSize: 17, color: colors.textDark },
-  body: { fontSize: 14, color: colors.textDark },
-  caption: { fontSize: 12, color: colors.textMuted },
-  amount: { fontWeight: '700', fontSize: 26, color: colors.textOnDark },
+export const radius = {
+  sm: 8,
+  md: 10,
+  lg: 16,
+  xl: 18,
+  pill: 999,
 };

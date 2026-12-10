@@ -1,6 +1,10 @@
 // src/screens/agent/AgentReportScreen.tsx
+// Interface : AGENT — même logique de données qu'avant (fetchProducts, billets,
+// mmData, handleSubmit), juste réhabillée : PAS de cycles, panneau de clôture
+// fixe à droite, style cohérent avec l'Accueil (navy / lime / violet)
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, ActivityIndicator, Modal } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { colors, radius } from '../../theme';
 import { supabase } from '../../../lib/supabase';
 
@@ -31,10 +35,10 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [tab, setTab] = useState('Produits');
-  
+
   const [dbProducts, setDbProducts] = useState<DBProduct[]>([]);
   const [productsForm, setProductsForm] = useState<Record<number, ProductForm>>({});
-  
+
   const [mmData, setMmData] = useState<Record<string, { depot: string, retrait: string }>>({
     OM: { depot: '', retrait: '' },
     MVOLA: { depot: '', retrait: '' },
@@ -44,10 +48,7 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
   const [billets, setBillets] = useState<Record<number, string>>({
     20000: '', 10000: '', 5000: '', 2000: '', 1000: '', 500: '', 200: '', 100: ''
   });
-  
-  // On n'a plus besoin de transferCash, il est calculé automatiquement
 
-  // État pour la modale de résultat
   const [modalVisible, setModalVisible] = useState(false);
   const [modalType, setModalType] = useState<'success' | 'error'>('success');
   const [modalMessage, setModalMessage] = useState('');
@@ -82,10 +83,9 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
 
   const handleSubmit = async () => {
     if (!profile?.id) return showFeedback('error', 'Profil agent introuvable.');
-    
+
     setSubmitting(true);
 
-    // 1. Préparer les données Produits
     const productsPayload = Object.values(productsForm)
       .filter(p => p.initial_stock !== '' || p.added_quantity !== '' || p.returned_quantity !== '')
       .map(p => ({
@@ -95,7 +95,6 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
         returned_quantity: Number(p.returned_quantity) || 0,
       }));
 
-    // 2. Préparer les données Mobile Money
     const mobileMoneyPayload: any[] = [];
     Object.keys(mmData).forEach((operator) => {
       const { depot, retrait } = mmData[operator];
@@ -103,21 +102,17 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
       if (retrait) mobileMoneyPayload.push({ operator, operation_type: 'retrait', amount: Number(retrait) });
     });
 
-    // 3. Préparer les données Caisse
     const payload = {
       agent_id: profile.id,
       date: new Date().toISOString().split('T')[0],
       products: productsPayload,
       mobile_money: mobileMoneyPayload,
       counted_cash: totalEspeces,
-      transfer_cash_1: totalEspeces, // <-- Le versement est automatiquement le total des espèces
+      transfer_cash_1: totalEspeces,
       transfer_cash_2: 0,
     };
 
-    // 4. Appeler l'Edge Function
-    const { data, error } = await supabase.functions.invoke('calculate-report', {
-      body: payload
-    });
+    const { data, error } = await supabase.functions.invoke('calculate-report', { body: payload });
 
     setSubmitting(false);
 
@@ -127,10 +122,7 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
     } else if (data?.error) {
       showFeedback('error', data.error);
     } else {
-      // SUCCÈS
       showFeedback('success', `Rapport envoyé ! Écart de caisse: ${data.cash_variance} Ar`);
-      
-      // Réinitialiser le formulaire
       setBillets({ 20000: '', 10000: '', 5000: '', 2000: '', 1000: '', 500: '', 200: '', 100: '' });
       setProductsForm(Object.fromEntries(Object.keys(productsForm).map(k => [k, { product_id: Number(k), initial_stock: '', added_quantity: '', returned_quantity: '' }])));
       setMmData({ OM: { depot: '', retrait: '' }, MVOLA: { depot: '', retrait: '' }, AM: { depot: '', retrait: '' } });
@@ -150,24 +142,40 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
 
   return (
     <SafeAreaView style={styles.container}>
-      <Modal transparent={true} visible={modalVisible} animationType="fade" onRequestClose={handleCloseModal}>
+      <Modal transparent visible={modalVisible} animationType="fade" onRequestClose={handleCloseModal}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalIcon}>{modalType === 'success' ? '✅' : '❌'}</Text>
+            <Feather
+              name={modalType === 'success' ? 'check-circle' : 'x-circle'}
+              size={44}
+              color={modalType === 'success' ? colors.jade : colors.red}
+              style={{ marginBottom: 14 }}
+            />
             <Text style={styles.modalTitle}>{modalType === 'success' ? 'Succès' : 'Erreur'}</Text>
             <Text style={styles.modalMessage}>{modalMessage}</Text>
             <TouchableOpacity style={[styles.modalBtn, modalType === 'success' ? styles.modalBtnSuccess : styles.modalBtnError]} onPress={handleCloseModal}>
-              <Text style={styles.modalBtnText}>{modalType === 'success' ? 'Retour à l\'accueil' : 'Fermer'}</Text>
+              <Text style={[styles.modalBtnText, modalType === 'error' && { color: colors.textOnDark }]}>
+                {modalType === 'success' ? 'Retour à l\'accueil' : 'Fermer'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
 
-      <View style={styles.header}>
-        <View style={{ marginBottom: 12 }}>
-          <Text style={styles.headerTitle}>Rapport du jour</Text>
-          <Text style={styles.headerSub}>{new Date().toLocaleDateString('fr-FR')} · {profile?.cash_point}</Text>
+      <View style={styles.topBar}>
+        <Text style={styles.breadcrumb}>Espace agent  /  Rapport</Text>
+        <View style={styles.topBarRight}>
+          <Feather name="map-pin" size={14} color={colors.violet} />
+          <Text style={styles.topBarCashPoint}>Cash point {profile?.cash_point || '—'}</Text>
         </View>
+      </View>
+
+      <View style={styles.pageHeader}>
+        <Text style={styles.eyebrow}>RAPPORT JOURNALIER  /  SAISIE</Text>
+        <Text style={styles.pageTitle}>Saisie du rapport</Text>
+        <Text style={styles.pageSub}>
+          {new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })} · Cash point {profile?.cash_point}
+        </Text>
 
         <View style={styles.tabs}>
           {TABS.map((t) => (
@@ -178,93 +186,131 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
-        
-        {tab === 'Produits' && (
-          <>
-            <Text style={styles.sectionTitle}>Saisie des produits</Text>
-            {dbProducts.map((p) => (
-              <View key={p.id} style={styles.productRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>{p.name}</Text>
-                  <Text style={styles.rowSub}>{p.category} · PV: {p.selling_price} Ar</Text>
-                </View>
-                <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Stock</Text>
-                  <TextInput style={styles.qtyInput} keyboardType="numeric" placeholder="0" value={productsForm[p.id]?.initial_stock} onChangeText={(v) => setProductsForm({ ...productsForm, [p.id]: { ...productsForm[p.id], initial_stock: v } })} />
-                </View>
-                <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Rajout</Text>
-                  <TextInput style={styles.qtyInput} keyboardType="numeric" placeholder="0" value={productsForm[p.id]?.added_quantity} onChangeText={(v) => setProductsForm({ ...productsForm, [p.id]: { ...productsForm[p.id], added_quantity: v } })} />
-                </View>
-                <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Retour</Text>
-                  <TextInput style={styles.qtyInput} keyboardType="numeric" placeholder="0" value={productsForm[p.id]?.returned_quantity} onChangeText={(v) => setProductsForm({ ...productsForm, [p.id]: { ...productsForm[p.id], returned_quantity: v } })} />
-                </View>
+      <View style={styles.contentRow}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
+          {tab === 'Produits' && (
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>Produits et recharges</Text>
+                <View style={styles.addPill}><Feather name="plus" size={12} color={colors.violet} /><Text style={styles.addPillText}>Ajouter</Text></View>
               </View>
-            ))}
-          </>
-        )}
-
-        {tab === 'Mobile money' && (
-          <>
-            <Text style={styles.sectionTitle}>Opérations Mobile Money</Text>
-            {MOBILE_MONEY_OPERATORS.map((op) => (
-              <View key={op.key} style={styles.mmCard}>
-                <View style={[styles.badgeCircle, { backgroundColor: op.bg }]}>
-                  <Text style={{ color: op.color, fontWeight: '700', fontSize: 10 }}>{op.key}</Text>
-                </View>
-                <Text style={[styles.rowTitle, { flex: 1 }]}>{op.label}</Text>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <View>
-                    <Text style={styles.inputLabel}>Dépôt</Text>
-                    <TextInput style={[styles.qtyInput, { width: 90 }]} keyboardType="numeric" placeholder="0" value={mmData[op.key]?.depot} onChangeText={(v) => setMmData({ ...mmData, [op.key]: { ...mmData[op.key], depot: v } })} />
+              {dbProducts.map((p) => (
+                <View key={p.id} style={styles.fieldRow}>
+                  <View style={styles.fieldCol}>
+                    <Text style={styles.fieldLabel}>Produit</Text>
+                    <View style={styles.readonlyBox}><Text style={styles.readonlyText}>{p.name}</Text></View>
                   </View>
-                  <View>
-                    <Text style={styles.inputLabel}>Retrait</Text>
-                    <TextInput style={[styles.qtyInput, { width: 90 }]} keyboardType="numeric" placeholder="0" value={mmData[op.key]?.retrait} onChangeText={(v) => setMmData({ ...mmData, [op.key]: { ...mmData[op.key], retrait: v } })} />
+                  <View style={styles.fieldCol}>
+                    <Text style={styles.fieldLabel}>Quantité</Text>
+                    <TextInput
+                      style={styles.box}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      value={productsForm[p.id]?.initial_stock}
+                      onChangeText={(v) => setProductsForm({ ...productsForm, [p.id]: { ...productsForm[p.id], initial_stock: v } })}
+                    />
+                  </View>
+                  <View style={styles.fieldCol}>
+                    <Text style={styles.fieldLabel}>Rajout</Text>
+                    <TextInput
+                      style={styles.box}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      value={productsForm[p.id]?.added_quantity}
+                      onChangeText={(v) => setProductsForm({ ...productsForm, [p.id]: { ...productsForm[p.id], added_quantity: v } })}
+                    />
+                  </View>
+                  <View style={styles.fieldCol}>
+                    <Text style={styles.fieldLabel}>Retour</Text>
+                    <TextInput
+                      style={styles.box}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      value={productsForm[p.id]?.returned_quantity}
+                      onChangeText={(v) => setProductsForm({ ...productsForm, [p.id]: { ...productsForm[p.id], returned_quantity: v } })}
+                    />
                   </View>
                 </View>
-              </View>
-            ))}
-          </>
-        )}
+              ))}
+            </View>
+          )}
 
-        {tab === 'Caisse' && (
-          <>
-            <Text style={styles.sectionTitle}>Détail des espèces comptées</Text>
-            {BILLETS.map((coupure) => (
-              <View key={coupure} style={styles.billetRow}>
-                <Text style={styles.billetLabel}>Billet de {coupure.toLocaleString('fr-FR')} Ar</Text>
-                <View style={styles.billetInputContainer}>
-                  <TextInput style={styles.billetInput} keyboardType="numeric" placeholder="0" value={billets[coupure]} onChangeText={(v) => setBillets({ ...billets, [coupure]: v })} />
-                  <Text style={styles.billetTotal}>= {(Number(billets[coupure]) || 0) * coupure} Ar</Text>
+          {tab === 'Mobile money' && (
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>Mobile money</Text>
+                <View style={styles.addPill}><Feather name="plus" size={12} color={colors.violet} /><Text style={styles.addPillText}>Ajouter</Text></View>
+              </View>
+              {MOBILE_MONEY_OPERATORS.map((op) => (
+                <View key={op.key} style={styles.fieldRow}>
+                  <View style={styles.fieldCol}>
+                    <Text style={styles.fieldLabel}>Opérateur</Text>
+                    <View style={styles.readonlyBox}><Text style={styles.readonlyText}>{op.label}</Text></View>
+                  </View>
+                  <View style={styles.fieldCol}>
+                    <Text style={styles.fieldLabel}>Dépôt</Text>
+                    <TextInput
+                      style={styles.box}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      value={mmData[op.key]?.depot}
+                      onChangeText={(v) => setMmData({ ...mmData, [op.key]: { ...mmData[op.key], depot: v } })}
+                    />
+                  </View>
+                  <View style={styles.fieldCol}>
+                    <Text style={styles.fieldLabel}>Retrait</Text>
+                    <TextInput
+                      style={styles.box}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      value={mmData[op.key]?.retrait}
+                      onChangeText={(v) => setMmData({ ...mmData, [op.key]: { ...mmData[op.key], retrait: v } })}
+                    />
+                  </View>
                 </View>
+              ))}
+            </View>
+          )}
+
+          {tab === 'Caisse' && (
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>Mouvements de caisse</Text>
               </View>
-            ))}
-
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Total Espèces Comptées</Text>
-              <Text style={styles.totalValue}>{totalEspeces.toLocaleString('fr-FR')} Ar</Text>
+              {BILLETS.map((coupure) => (
+                <View key={coupure} style={styles.billetRow}>
+                  <Text style={styles.billetLabel}>Billet de {coupure.toLocaleString('fr-FR')} Ar</Text>
+                  <View style={styles.billetInputContainer}>
+                    <TextInput
+                      style={styles.billetInput}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      value={billets[coupure]}
+                      onChangeText={(v) => setBillets({ ...billets, [coupure]: v })}
+                    />
+                    <Text style={styles.billetTotal}>= {((Number(billets[coupure]) || 0) * coupure).toLocaleString('fr-FR')} Ar</Text>
+                  </View>
+                </View>
+              ))}
             </View>
+          )}
+        </ScrollView>
 
-            <Text style={[styles.sectionTitle, { marginTop: 20 }]}>Versement au gérant</Text>
-            <View style={styles.caisseRow}>
-              <Text style={styles.rowTitle}>Montant à verser (automatique)</Text>
-              <TextInput 
-                style={[styles.caisseInput, { backgroundColor: colors.borderLight, color: colors.textMuted }]} 
-                value={`${totalEspeces.toLocaleString('fr-FR')} Ar`} 
-                editable={false} 
-              />
-            </View>
-          </>
-        )}
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <TouchableOpacity style={styles.btnPrimary} onPress={handleSubmit} disabled={submitting}>
-          {submitting ? <ActivityIndicator color={colors.ink} /> : <Text style={styles.btnPrimaryText}>Envoyer le rapport</Text>}
-        </TouchableOpacity>
+        <View style={styles.sidePanel}>
+          <Text style={styles.sideTitle}>Clôture du rapport</Text>
+          <Text style={styles.sideLabel}>Espèces comptées</Text>
+          <View style={styles.sideAmountBox}>
+            <Text style={styles.sideAmountText}>{totalEspeces.toLocaleString('fr-FR')} Ar</Text>
+          </View>
+          <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={submitting}>
+            {submitting
+              ? <ActivityIndicator color={colors.textOnDark} />
+              : (<>
+                  <Text style={styles.submitBtnText}>Envoyer le rapport</Text>
+                  <Feather name="arrow-right" size={15} color={colors.textOnDark} />
+                </>)}
+          </TouchableOpacity>
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -273,40 +319,62 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.cream },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.cream },
-  header: { backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border, padding: 20, paddingBottom: 12 },
-  headerTitle: { fontWeight: '700', fontSize: 17, color: colors.textDark },
-  headerSub: { fontSize: 12, color: colors.textMuted },
-  tabs: { flexDirection: 'row', backgroundColor: colors.borderLight, padding: 4, borderRadius: 11, gap: 6 },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 9 },
-  tabOn: { backgroundColor: colors.ink },
-  tabText: { fontSize: 12, fontWeight: '700', color: '#53615B' },
+
+  topBar: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 24, paddingVertical: 16, backgroundColor: colors.card,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
+  },
+  breadcrumb: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  topBarRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  topBarCashPoint: { fontSize: 13, fontWeight: '700', color: colors.textDark },
+
+  pageHeader: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 4 },
+  eyebrow: { fontSize: 11, fontWeight: '700', color: colors.violet, letterSpacing: 0.4 },
+  pageTitle: { fontSize: 30, fontWeight: '800', color: colors.textDark, marginTop: 2 },
+  pageSub: { fontSize: 13, color: colors.textMuted, marginTop: 4, marginBottom: 16 },
+
+  tabs: { flexDirection: 'row', gap: 8 },
+  tab: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  tabOn: { backgroundColor: colors.violet, borderColor: colors.violet },
+  tabText: { fontSize: 13, fontWeight: '700', color: colors.textDark },
   tabTextOn: { color: colors.textOnDark },
-  body: { padding: 20, gap: 8 },
-  sectionTitle: { fontSize: 12, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', marginBottom: 8 },
-  productRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 12, gap: 6 },
-  rowTitle: { fontWeight: '600', fontSize: 13, color: colors.textDark },
-  rowSub: { fontSize: 11, color: colors.textMuted },
-  inputGroup: { alignItems: 'center' },
-  inputLabel: { fontSize: 10, color: colors.textMuted, marginBottom: 2 },
-  qtyInput: { width: 50, textAlign: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 6, padding: 6, fontSize: 13, backgroundColor: colors.cream },
-  mmCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 12, gap: 12, marginBottom: 10 },
-  badgeCircle: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  billetRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 12, marginBottom: 8 },
+
+  contentRow: { flex: 1, flexDirection: 'row', gap: 16, paddingHorizontal: 24, paddingBottom: 24 },
+  body: { gap: 16, paddingVertical: 16 },
+
+  card: { backgroundColor: colors.card, borderRadius: radius.xl, padding: 20, borderWidth: 1, borderColor: colors.border, gap: 12 },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: colors.textDark },
+  addPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.violetSoft, borderRadius: radius.pill, paddingVertical: 6, paddingHorizontal: 12 },
+  addPillText: { fontSize: 12, fontWeight: '700', color: colors.violet },
+
+  fieldRow: { flexDirection: 'row', gap: 14 },
+  fieldCol: { flex: 1 },
+  fieldLabel: { fontSize: 12, color: colors.textMuted, marginBottom: 6 },
+  readonlyBox: { backgroundColor: colors.border, borderRadius: radius.sm, padding: 12 },
+  readonlyText: { fontSize: 14, fontWeight: '700', color: colors.textDark },
+  box: { backgroundColor: colors.cream, borderRadius: radius.sm, padding: 12, fontSize: 14, fontWeight: '700', color: colors.textDark },
+
+  billetRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   billetLabel: { fontSize: 14, fontWeight: '500', color: colors.textDark },
   billetInputContainer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  billetInput: { width: 60, textAlign: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 6, fontSize: 14, backgroundColor: colors.cream },
-  billetTotal: { fontSize: 12, color: colors.textMuted, width: 80, textAlign: 'right' },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.inkLight, borderRadius: radius.lg, padding: 16, marginTop: 10, marginBottom: 10 },
-  totalLabel: { fontSize: 15, fontWeight: '700', color: colors.textOnDark },
-  totalValue: { fontSize: 18, fontWeight: '700', color: colors.jade },
-  caisseRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 16, marginBottom: 10 },
-  caisseInput: { width: 120, textAlign: 'right', borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 8, fontSize: 14, fontWeight: 'bold' },
-  footer: { padding: 20, backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.border },
-  btnPrimary: { backgroundColor: colors.jade, borderRadius: radius.md, padding: 16, alignItems: 'center' },
-  btnPrimaryText: { color: colors.ink, fontWeight: '700', fontSize: 15 },
+  billetInput: { width: 70, textAlign: 'center', backgroundColor: colors.cream, borderRadius: radius.sm, padding: 8, fontSize: 14, fontWeight: '700', color: colors.textDark },
+  billetTotal: { fontSize: 12, color: colors.textMuted, width: 90, textAlign: 'right' },
+
+  sidePanel: { width: 280, backgroundColor: colors.card, borderRadius: radius.xl, padding: 20, borderWidth: 1, borderColor: colors.border, height: 'fit-content' as any, marginTop: 16 },
+  sideTitle: { fontSize: 16, fontWeight: '700', color: colors.textDark, marginBottom: 16 },
+  sideLabel: { fontSize: 12, color: colors.textMuted, marginBottom: 6 },
+  sideAmountBox: { backgroundColor: colors.cream, borderRadius: radius.sm, padding: 14, marginBottom: 18 },
+  sideAmountText: { fontSize: 18, fontWeight: '800', color: colors.textDark },
+  submitBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: colors.violet, borderRadius: radius.md, paddingVertical: 14,
+  },
+  submitBtnText: { color: colors.textOnDark, fontWeight: '700', fontSize: 14 },
+
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalContent: { backgroundColor: colors.card, borderRadius: radius.xl, padding: 30, width: '100%', maxWidth: 400, alignItems: 'center' },
-  modalIcon: { fontSize: 50, marginBottom: 15 },
   modalTitle: { fontSize: 20, fontWeight: '700', color: colors.textDark, marginBottom: 10 },
   modalMessage: { fontSize: 14, color: colors.textMuted, textAlign: 'center', marginBottom: 20 },
   modalBtn: { width: '100%', padding: 15, borderRadius: radius.md, alignItems: 'center' },
