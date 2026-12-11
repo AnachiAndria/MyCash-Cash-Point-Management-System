@@ -16,6 +16,7 @@ export const colors = {
   cream: '#F3F1EA',
   card: '#FFFFFF',
   border: '#E8E5DC',
+  borderLight: '#F0F0F0',
 
   // Textes sur fond clair
   textDark: '#1E1C3B',

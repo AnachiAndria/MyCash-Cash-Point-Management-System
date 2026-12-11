@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../lib/supabase';
-import ConfirmModal from './ConfirmModal'; // <-- AJOUT
+import ConfirmModal from './ConfirmModal';
 
 const COLORS = {
   bg: '#F8F7F4',
@@ -16,11 +16,12 @@ const COLORS = {
 };
 
 export default function Sidebar({ navigation, currentRoute }: { navigation: any, currentRoute: string }) {
-  const [isLogoutModalVisible, setLogoutModalVisible] = useState(false); // <-- AJOUT
+  const [isLogoutModalVisible, setLogoutModalVisible] = useState(false);
 
   const menuItems = [
     { name: 'Pilotage', route: 'Accueil', icon: 'grid-outline' },
     { name: 'Rapports', route: 'Rapports', icon: 'document-text-outline' },
+    { name: 'Versements', route: 'Versements', icon: 'cash-outline' }, // <-- NOUVEL ONGLET
     { name: 'Équipe', route: 'CashPoints', icon: 'people-outline' },
     { name: 'Paie', route: 'GerantPayroll', icon: 'wallet-outline' },
     { name: 'Paramétrage', route: 'Profil', icon: 'settings-outline' },
