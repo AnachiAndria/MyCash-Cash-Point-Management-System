@@ -21,6 +21,8 @@ import LoginScreen from './src/screens/LoginScreen';
 import AgentHomeScreen from './src/screens/agent/AgentHomeScreen';
 import AgentReportScreen from './src/screens/agent/AgentReportScreen';
 import AgentPayScreen from './src/screens/agent/AgentPayScreen';
+import AgentHistoryScreen from './src/screens/agent/AgentHistoryScreen';
+import AgentTransferScreen from './src/screens/agent/AgentTransferScreen';
 
 // Screens Gérant
 import GerantHomeScreen from './src/screens/gerant/GerantHomeScreen';
@@ -31,7 +33,8 @@ import GerantAddAgentScreen from './src/screens/gerant/GerantAddAgentScreen';
 import GerantReportsScreen from './src/screens/gerant/GerantReportsScreen';
 import GerantPayrollScreen from './src/screens/gerant/GerantPayrollScreen';
 import GerantPayrollDetailScreen from './src/screens/gerant/GerantPayrollDetailScreen';
-import GerantTeamScreen from './src/screens/gerant/GerantTeamScreen'; // <-- NOUVEL IMPORT
+import GerantTeamScreen from './src/screens/gerant/GerantTeamScreen';
+import GerantTransfersScreen from './src/screens/gerant/GerantTransfersScreen'; // <-- NOUVEL IMPORT
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -78,9 +81,14 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
         <Tab.Screen name="Accueil">
           {(props: any) => (
             <View style={{ flex: 1, flexDirection: 'row' }}>
-              <AgentSidebar navigation={props.navigation} currentRoute="Accueil" />
+              <AgentSidebar navigation={props.navigation} currentRoute="Accueil" profile={undefined} />
               <View style={{ flex: 1, backgroundColor: colors.cream }}>
-                <AgentHomeScreen {...props} profile={profile} onNewReport={() => props.navigation.navigate('Rapports')} />
+                <AgentHomeScreen 
+                  {...props} 
+                  profile={profile} 
+                  onNewReport={() => props.navigation.navigate('Rapports')} 
+                  onNewVersement={() => props.navigation.navigate('Versements')}
+                />
               </View>
             </View>
           )}
@@ -88,9 +96,29 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
         <Tab.Screen name="Rapports">
           {(props: any) => (
             <View style={{ flex: 1, flexDirection: 'row' }}>
-              <AgentSidebar navigation={props.navigation} currentRoute="Rapports" />
+              <AgentSidebar navigation={props.navigation} currentRoute="Rapports" profile={undefined} />
               <View style={{ flex: 1, backgroundColor: colors.cream }}>
                 <AgentReportScreen {...props} profile={profile} />
+              </View>
+            </View>
+          )}
+        </Tab.Screen>
+        <Tab.Screen name="Versements">
+          {(props: any) => (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <AgentSidebar navigation={props.navigation} currentRoute="Versements" profile={undefined} />
+              <View style={{ flex: 1, backgroundColor: colors.cream }}>
+                <AgentTransferScreen {...props} profile={profile} />
+              </View>
+            </View>
+          )}
+        </Tab.Screen>
+        <Tab.Screen name="Historique">
+          {(props: any) => (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <AgentSidebar navigation={props.navigation} currentRoute="Historique" profile={undefined} />
+              <View style={{ flex: 1, backgroundColor: colors.cream }}>
+                <AgentHistoryScreen {...props} profile={profile} />
               </View>
             </View>
           )}
@@ -98,7 +126,7 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
         <Tab.Screen name="Paie">
           {(props: any) => (
             <View style={{ flex: 1, flexDirection: 'row' }}>
-              <AgentSidebar navigation={props.navigation} currentRoute="Paie" />
+              <AgentSidebar navigation={props.navigation} currentRoute="Paie" profile={undefined} />
               <View style={{ flex: 1, backgroundColor: colors.cream }}>
                 <AgentPayScreen {...props} profile={profile} />
               </View>
@@ -120,16 +148,31 @@ function AgentTabs({ setSession, profile }: { setSession: any, profile: any }) {
           let iconName: any;
           if (route.name === 'Accueil') iconName = focused ? 'home' : 'home-outline';
           else if (route.name === 'Rapports') iconName = focused ? 'document-text' : 'document-text-outline';
+          else if (route.name === 'Versements') iconName = focused ? 'cash' : 'cash-outline';
+          else if (route.name === 'Historique') iconName = focused ? 'time' : 'time-outline';
           else if (route.name === 'Paie') iconName = focused ? 'wallet' : 'wallet-outline';
           return <Ionicons name={iconName} size={22} color={color} />;
         },
       })}
     >
       <Tab.Screen name="Accueil">
-        {(props: any) => <AgentHomeScreen {...props} profile={profile} onNewReport={() => props.navigation.navigate('Rapports')} />}
+        {(props: any) => (
+          <AgentHomeScreen 
+            {...props} 
+            profile={profile} 
+            onNewReport={() => props.navigation.navigate('Rapports')} 
+            onNewVersement={() => props.navigation.navigate('Versements')}
+          />
+        )}
       </Tab.Screen>
       <Tab.Screen name="Rapports">
         {(props: any) => <AgentReportScreen {...props} profile={profile} />}
+      </Tab.Screen>
+      <Tab.Screen name="Versements">
+        {(props: any) => <AgentTransferScreen {...props} profile={profile} />}
+      </Tab.Screen>
+      <Tab.Screen name="Historique">
+        {(props: any) => <AgentHistoryScreen {...props} profile={profile} />}
       </Tab.Screen>
       <Tab.Screen name="Paie">
         {(props: any) => <AgentPayScreen {...props} profile={profile} />}
@@ -157,7 +200,6 @@ function GerantTabs({ profile }: { profile: any }) {
           )}
         </Tab.Screen>
         
-        {/* ONGLET ÉQUIPE (remplace CashPoints) */}
         <Tab.Screen name="CashPoints">
           {(props: any) => (
             <View style={{ flex: 1, flexDirection: 'row' }}>
@@ -175,6 +217,18 @@ function GerantTabs({ profile }: { profile: any }) {
               <Sidebar navigation={props.navigation} currentRoute="Rapports" />
               <View style={{ flex: 1, backgroundColor: colors.cream }}>
                 <GerantReportsStack />
+              </View>
+            </View>
+          )}
+        </Tab.Screen>
+
+        {/* NOUVEL ONGLET VERSEMENTS (Desktop) */}
+        <Tab.Screen name="Versements">
+          {(props: any) => (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <Sidebar navigation={props.navigation} currentRoute="Versements" />
+              <View style={{ flex: 1, backgroundColor: colors.cream }}>
+                <GerantTransfersScreen />
               </View>
             </View>
           )}
@@ -217,6 +271,7 @@ function GerantTabs({ profile }: { profile: any }) {
           if (route.name === 'Accueil') iconName = focused ? 'home' : 'home-outline';
           else if (route.name === 'CashPoints') iconName = focused ? 'people' : 'people-outline';
           else if (route.name === 'Rapports') iconName = focused ? 'stats-chart' : 'stats-chart-outline';
+          else if (route.name === 'Versements') iconName = focused ? 'cash' : 'cash-outline'; // <-- NOUVELLE ICÔNE
           else if (route.name === 'GerantPayroll') iconName = focused ? 'wallet' : 'wallet-outline';
           else if (route.name === 'Profil') iconName = focused ? 'settings' : 'settings-outline';
           return <Ionicons name={iconName} size={22} color={color} />;
@@ -228,6 +283,8 @@ function GerantTabs({ profile }: { profile: any }) {
       </Tab.Screen>
       <Tab.Screen name="CashPoints" component={GerantTeamStack} />
       <Tab.Screen name="Rapports" component={GerantReportsStack} />
+      {/* NOUVEL ONGLET VERSEMENTS (Mobile) */}
+      <Tab.Screen name="Versements" component={GerantTransfersScreen} />
       <Tab.Screen name="GerantPayroll" component={GerantPayrollStack} />
       <Tab.Screen name="Profil" component={GerantSettingsScreen} />
     </Tab.Navigator>
