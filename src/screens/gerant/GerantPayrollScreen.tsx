@@ -1,11 +1,12 @@
 // src/screens/gerant/GerantPayrollScreen.tsx
 import React, { useState, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, useWindowDimensions, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
 import { supabase } from '../../../lib/supabase';
 
 const COLORS = {
@@ -22,6 +23,10 @@ const COLORS = {
 };
 
 export default function GerantPayrollScreen({ navigation }: any) {
+  const { width } = useWindowDimensions();
+  const isDesktop = width > 768;
+  const isMobile = !isDesktop;
+
   const [loading, setLoading] = useState(true);
   const [agents, setAgents] = useState<any[]>([]);
   const [selectedAgent, setSelectedAgent] = useState<any>(null);
@@ -97,18 +102,8 @@ export default function GerantPayrollScreen({ navigation }: any) {
           <meta charset="utf-8">
           <title>Fiche de paie - ${selectedAgent.full_name}</title>
           <style>
-            @page {
-              size: A4;
-              margin: 0;
-            }
-            body {
-              font-family: 'Helvetica Neue', Arial, sans-serif;
-              margin: 0;
-              padding: 20mm;
-              color: #1A1D29;
-              -webkit-print-color-adjust: exact;
-              print-color-adjust: exact;
-            }
+            @page { size: A4; margin: 0; }
+            body { font-family: 'Helvetica Neue', Arial, sans-serif; margin: 0; padding: 20mm; color: #1A1D29; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             h1 { font-size: 22px; color: #0E2A24; margin-bottom: 2px; }
             .month { font-size: 13px; color: #8B8FA3; margin-bottom: 20px; }
             .header { display: flex; justify-content: space-between; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid #E5E5EA; }
@@ -163,7 +158,6 @@ export default function GerantPayrollScreen({ navigation }: any) {
     `;
 
     try {
-      // Sur le web, on ouvre une nouvelle fenêtre pour l'impression
       if (Platform.OS === 'web') {
         const printWindow = window.open('', '_blank');
         if (printWindow) {
@@ -175,12 +169,37 @@ export default function GerantPayrollScreen({ navigation }: any) {
           };
         }
       } else {
-        // Sur mobile, on utilise expo-print
-        const { uri } = await Print.printToFileAsync({ html });
-        await Sharing.shareAsync(uri);
+        // ✅ SOLUTION : générer avec base64:true pour obtenir le contenu
+        const { uri, base64 } = await Print.printToFileAsync({ html, base64: true });
+
+        if (!base64) {
+          Alert.alert('Erreur', 'Impossible de générer le contenu du PDF.');
+          return;
+        }
+
+        // Écrire le base64 dans un nouveau fichier dans documentDirectory
+        // (accessible par expo-sharing)
+        const fileName = `fiche_paie_${selectedAgent.full_name.replace(/\s/g, '_')}.pdf`;
+        const newUri = FileSystem.documentDirectory + fileName;
+
+        await FileSystem.writeAsStringAsync(newUri, base64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+
+        // Partager le nouveau fichier
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(newUri, {
+            mimeType: 'application/pdf',
+            dialogTitle: 'Fiche de paie - ' + selectedAgent.full_name,
+            UTI: 'com.adobe.pdf'
+          });
+        } else {
+          Alert.alert('Succès', 'PDF généré ici : ' + newUri);
+        }
       }
-    } catch (error) {
-      console.log("Erreur génération PDF:", error);
+    } catch (error: any) {
+      console.error("Erreur génération PDF:", error);
+      Alert.alert('Erreur', 'Impossible de générer le PDF : ' + (error?.message || 'Erreur inconnue'));
     }
   }
 
@@ -196,16 +215,16 @@ export default function GerantPayrollScreen({ navigation }: any) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, isMobile && styles.bodyMobile]}>
         
         {/* HEADER */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.title}>Fiches de paie</Text>
+        <View style={[styles.header, isMobile && styles.headerMobile]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, isMobile && styles.titleMobile]}>Fiches de paie</Text>
             <Text style={styles.subtitle}>Consultez et générez les fiches de paie de vos agents.</Text>
           </View>
           
-          <View style={styles.monthSelector}>
+          <View style={[styles.monthSelector, isMobile && styles.monthSelectorMobile]}>
             <TouchableOpacity onPress={() => changeMonth(-1)} style={styles.monthBtn}>
               <Ionicons name="chevron-back" size={16} color={COLORS.text} />
             </TouchableOpacity>
@@ -219,42 +238,74 @@ export default function GerantPayrollScreen({ navigation }: any) {
           </View>
         </View>
 
-        {/* CONTENU PRINCIPAL (2 colonnes) */}
-        <View style={styles.mainRow}>
+        {/* CONTENU PRINCIPAL */}
+        <View style={[styles.mainRow, isMobile && styles.mainRowMobile]}>
           
           {/* COLONNE GAUCHE : LISTE */}
-          <View style={[styles.card, { flex: 1 }]}>
+          <View style={[styles.card, isDesktop && { flex: 1 }, isMobile && styles.cardMobile]}>
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Paie par agent</Text>
               <Text style={styles.cardLink}>{agents.length} agent(s)</Text>
             </View>
 
-            <View style={styles.tableHeader}>
-              <Text style={[styles.th, { flex: 2, textAlign: 'left' }]}>AGENT</Text>
-              <Text style={styles.th}>JOURS</Text>
-              <Text style={styles.th}>RETENUES</Text>
-              <Text style={styles.th}>NET À PAYER</Text>
-            </View>
+            {/* Version Desktop : Tableau */}
+            {isDesktop && (
+              <>
+                <View style={styles.tableHeader}>
+                  <Text style={[styles.th, { flex: 2, textAlign: 'left' }]}>AGENT</Text>
+                  <Text style={styles.th}>JOURS</Text>
+                  <Text style={styles.th}>RETENUES</Text>
+                  <Text style={styles.th}>NET À PAYER</Text>
+                </View>
 
-            {agents.map((agent) => (
-              <TouchableOpacity 
-                key={agent.id} 
-                style={[styles.tr, selectedAgent?.id === agent.id && styles.trSelected]}
-                onPress={() => {
-                  setSelectedAgent(agent);
-                  setSelectedPayroll(agent.payroll);
-                }}
-              >
-                <Text style={[styles.td, { flex: 2, textAlign: 'left', fontWeight: '600' }]}>{agent.full_name}</Text>
-                <Text style={styles.td}>{agent.days_worked}</Text>
-                <Text style={[styles.td, { color: COLORS.red }]}>-{agent.total_retenue?.toLocaleString('fr-FR')} Ar</Text>
-                <Text style={[styles.td, { color: COLORS.purple, fontWeight: '700' }]}>{agent.net_a_payer?.toLocaleString('fr-FR')} Ar</Text>
-              </TouchableOpacity>
-            ))}
+                {agents.map((agent) => (
+                  <TouchableOpacity 
+                    key={agent.id} 
+                    style={[styles.tr, selectedAgent?.id === agent.id && styles.trSelected]}
+                    onPress={() => {
+                      setSelectedAgent(agent);
+                      setSelectedPayroll(agent.payroll);
+                    }}
+                  >
+                    <Text style={[styles.td, { flex: 2, textAlign: 'left', fontWeight: '600' }]}>{agent.full_name}</Text>
+                    <Text style={styles.td}>{agent.days_worked}</Text>
+                    <Text style={[styles.td, { color: COLORS.red }]}>-{agent.total_retenue?.toLocaleString('fr-FR')} Ar</Text>
+                    <Text style={[styles.td, { color: COLORS.purple, fontWeight: '700' }]}>{agent.net_a_payer?.toLocaleString('fr-FR')} Ar</Text>
+                  </TouchableOpacity>
+                ))}
+              </>
+            )}
+
+            {/* Version Mobile : Cartes empilées */}
+            {isMobile && (
+              <View style={styles.mobileList}>
+                {agents.map((agent) => (
+                  <TouchableOpacity 
+                    key={agent.id} 
+                    style={[styles.mobileAgentCard, selectedAgent?.id === agent.id && styles.mobileAgentCardSelected]}
+                    onPress={() => {
+                      setSelectedAgent(agent);
+                      setSelectedPayroll(agent.payroll);
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.mobileAgentName}>{agent.full_name}</Text>
+                      <Text style={styles.mobileAgentDetail}>
+                        {agent.days_worked} jours · Retenues: <Text style={{ color: COLORS.red }}>-{agent.total_retenue?.toLocaleString('fr-FR')} Ar</Text>
+                      </Text>
+                    </View>
+                    <View style={styles.mobileAgentRight}>
+                      <Text style={styles.mobileAgentNet}>{agent.net_a_payer?.toLocaleString('fr-FR')} Ar</Text>
+                      <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
 
           {/* COLONNE DROITE : DÉTAIL */}
-          <View style={[styles.card, { flex: 1 }]}>
+          <View style={[styles.card, isDesktop && { flex: 1 }, isMobile && styles.cardMobile]}>
             {selectedAgent && selectedPayroll ? (
               <>
                 <View style={styles.cardHeader}>
@@ -264,44 +315,86 @@ export default function GerantPayrollScreen({ navigation }: any) {
                   </View>
                 </View>
 
-                <View style={styles.tableHeader}>
-                  <Text style={[styles.th, { flex: 1, textAlign: 'left' }]}>LIBELLÉ</Text>
-                  <Text style={styles.th}>BASE</Text>
-                  <Text style={styles.th}>MONTANT</Text>
-                </View>
+                {/* Version Desktop : Tableau détaillé */}
+                {isDesktop && (
+                  <>
+                    <View style={styles.tableHeader}>
+                      <Text style={[styles.th, { flex: 1, textAlign: 'left' }]}>LIBELLÉ</Text>
+                      <Text style={styles.th}>BASE</Text>
+                      <Text style={styles.th}>MONTANT</Text>
+                    </View>
 
-                <View style={styles.tr}>
-                  <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>Salaire</Text>
-                  <Text style={styles.td}>{selectedPayroll.days_worked} × {selectedPayroll.details?.daily_salary} Ar</Text>
-                  <Text style={styles.td}>{selectedPayroll.salary?.toLocaleString('fr-FR')} Ar</Text>
-                </View>
-                <View style={styles.tr}>
-                  <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>Repas</Text>
-                  <Text style={styles.td}>{selectedPayroll.days_worked} × {selectedPayroll.details?.daily_meal} Ar</Text>
-                  <Text style={styles.td}>{selectedPayroll.meal?.toLocaleString('fr-FR')} Ar</Text>
-                </View>
-                <View style={styles.tr}>
-                  <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>Prime</Text>
-                  <Text style={styles.td}>{selectedPayroll.days_worked} × {selectedPayroll.details?.prime_per_unit} Ar</Text>
-                  <Text style={styles.td}>{selectedPayroll.prime?.toLocaleString('fr-FR')} Ar</Text>
-                </View>
-                <View style={styles.tr}>
-                  <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>Congé</Text>
-                  <Text style={styles.td}>—</Text>
-                  <Text style={styles.td}>0 Ar</Text>
-                </View>
+                    <View style={styles.tr}>
+                      <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>Salaire</Text>
+                      <Text style={styles.td}>{selectedPayroll.days_worked} × {selectedPayroll.details?.daily_salary} Ar</Text>
+                      <Text style={styles.td}>{selectedPayroll.salary?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
+                    <View style={styles.tr}>
+                      <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>Repas</Text>
+                      <Text style={styles.td}>{selectedPayroll.days_worked} × {selectedPayroll.details?.daily_meal} Ar</Text>
+                      <Text style={styles.td}>{selectedPayroll.meal?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
+                    <View style={styles.tr}>
+                      <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>Prime</Text>
+                      <Text style={styles.td}>{selectedPayroll.days_worked} × {selectedPayroll.details?.prime_per_unit} Ar</Text>
+                      <Text style={styles.td}>{selectedPayroll.prime?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
+                    <View style={styles.tr}>
+                      <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>Congé</Text>
+                      <Text style={styles.td}>—</Text>
+                      <Text style={styles.td}>0 Ar</Text>
+                    </View>
 
-                <View style={[styles.tr, styles.trTotal]}>
-                  <Text style={[styles.td, { flex: 1, textAlign: 'left', fontWeight: '700' }]}>Total gains</Text>
-                  <Text style={styles.td}>—</Text>
-                  <Text style={[styles.td, { fontWeight: '700' }]}>{selectedPayroll.total_gains?.toLocaleString('fr-FR')} Ar</Text>
-                </View>
+                    <View style={[styles.tr, styles.trTotal]}>
+                      <Text style={[styles.td, { flex: 1, textAlign: 'left', fontWeight: '700' }]}>Total gains</Text>
+                      <Text style={styles.td}>—</Text>
+                      <Text style={[styles.td, { fontWeight: '700' }]}>{selectedPayroll.total_gains?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
 
-                <View style={styles.tr}>
-                  <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>Retenues</Text>
-                  <Text style={styles.td}>Écarts négatifs</Text>
-                  <Text style={[styles.td, { color: COLORS.red }]}>-{selectedPayroll.total_retenue?.toLocaleString('fr-FR')} Ar</Text>
-                </View>
+                    <View style={styles.tr}>
+                      <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>Retenues</Text>
+                      <Text style={styles.td}>Écarts négatifs</Text>
+                      <Text style={[styles.td, { color: COLORS.red }]}>-{selectedPayroll.total_retenue?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
+                  </>
+                )}
+
+                {/* Version Mobile : Cartes empilées pour le détail */}
+                {isMobile && (
+                  <View style={styles.mobileDetailList}>
+                    <View style={styles.mobileDetailRow}>
+                      <Text style={styles.mobileDetailLabel}>Salaire</Text>
+                      <Text style={styles.mobileDetailBase}>{selectedPayroll.days_worked} × {selectedPayroll.details?.daily_salary} Ar</Text>
+                      <Text style={styles.mobileDetailValue}>{selectedPayroll.salary?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
+                    <View style={styles.mobileDetailRow}>
+                      <Text style={styles.mobileDetailLabel}>Repas</Text>
+                      <Text style={styles.mobileDetailBase}>{selectedPayroll.days_worked} × {selectedPayroll.details?.daily_meal} Ar</Text>
+                      <Text style={styles.mobileDetailValue}>{selectedPayroll.meal?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
+                    <View style={styles.mobileDetailRow}>
+                      <Text style={styles.mobileDetailLabel}>Prime</Text>
+                      <Text style={styles.mobileDetailBase}>{selectedPayroll.days_worked} × {selectedPayroll.details?.prime_per_unit} Ar</Text>
+                      <Text style={styles.mobileDetailValue}>{selectedPayroll.prime?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
+                    <View style={styles.mobileDetailRow}>
+                      <Text style={styles.mobileDetailLabel}>Congé</Text>
+                      <Text style={styles.mobileDetailBase}>—</Text>
+                      <Text style={styles.mobileDetailValue}>0 Ar</Text>
+                    </View>
+                    
+                    <View style={[styles.mobileDetailRow, { borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 12, marginTop: 8 }]}>
+                      <Text style={[styles.mobileDetailLabel, { fontWeight: '700' }]}>Total gains</Text>
+                      <Text style={styles.mobileDetailBase}>—</Text>
+                      <Text style={[styles.mobileDetailValue, { fontWeight: '700' }]}>{selectedPayroll.total_gains?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
+                    <View style={styles.mobileDetailRow}>
+                      <Text style={styles.mobileDetailLabel}>Retenues</Text>
+                      <Text style={styles.mobileDetailBase}>Écarts négatifs</Text>
+                      <Text style={[styles.mobileDetailValue, { color: COLORS.red }]}>-{selectedPayroll.total_retenue?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
+                  </View>
+                )}
 
                 <View style={styles.netCard}>
                   <Text style={styles.netLabel}>Net à payer</Text>
@@ -328,29 +421,53 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.bg },
   body: { padding: 32, gap: 24 },
+  bodyMobile: { padding: 16, gap: 16 },
   
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
+  headerMobile: { flexDirection: 'column', gap: 12 },
   title: { fontSize: 28, fontWeight: '800', color: COLORS.text },
+  titleMobile: { fontSize: 24 },
   subtitle: { fontSize: 14, color: COLORS.textMuted, marginTop: 4 },
   
   monthSelector: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.card, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border, padding: 4 },
+  monthSelectorMobile: { alignSelf: 'flex-start' },
   monthBtn: { padding: 6 },
   monthDisplay: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
   monthText: { fontSize: 14, fontWeight: '600', color: COLORS.text, textTransform: 'capitalize' },
 
   mainRow: { flexDirection: 'row', gap: 16 },
+  mainRowMobile: { flexDirection: 'column', gap: 16 },
+  
   card: { backgroundColor: COLORS.card, borderRadius: 12, padding: 20, borderWidth: 1, borderColor: COLORS.border },
+  cardMobile: { padding: 16, borderRadius: 12 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
   cardSubtitle: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
   cardLink: { fontSize: 13, color: COLORS.purple, fontWeight: '600' },
 
+  // Desktop tableau
   tableHeader: { flexDirection: 'row', backgroundColor: '#F8F7F4', padding: 8, borderRadius: 6, marginBottom: 4 },
   th: { flex: 1, fontSize: 10, fontWeight: '700', color: COLORS.textMuted, textAlign: 'right', textTransform: 'uppercase' },
   tr: { flexDirection: 'row', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F8F7F4', alignItems: 'center' },
   trSelected: { backgroundColor: '#F8F7F4' },
   trTotal: { borderTopWidth: 1, borderTopColor: COLORS.border },
   td: { flex: 1, fontSize: 13, color: COLORS.text, textAlign: 'right' },
+
+  // Mobile liste agents
+  mobileList: { gap: 8 },
+  mobileAgentCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F8F7F4' },
+  mobileAgentCardSelected: { backgroundColor: '#F8F7F4', borderRadius: 8, paddingHorizontal: 8, marginHorizontal: -8 },
+  mobileAgentName: { fontSize: 15, fontWeight: '600', color: COLORS.text },
+  mobileAgentDetail: { fontSize: 12, color: COLORS.textMuted, marginTop: 4 },
+  mobileAgentRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mobileAgentNet: { fontSize: 13, fontWeight: '700', color: COLORS.purple },
+
+  // Mobile détail
+  mobileDetailList: { gap: 12 },
+  mobileDetailRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
+  mobileDetailLabel: { flex: 1, fontSize: 14, color: COLORS.text },
+  mobileDetailBase: { flex: 1, fontSize: 12, color: COLORS.textMuted, textAlign: 'right', paddingHorizontal: 8 },
+  mobileDetailValue: { flex: 1, fontSize: 14, fontWeight: '600', color: COLORS.text, textAlign: 'right' },
 
   netCard: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: COLORS.purpleLight, borderRadius: 8, padding: 16, marginTop: 12 },
   netLabel: { fontSize: 15, fontWeight: '700', color: COLORS.text },

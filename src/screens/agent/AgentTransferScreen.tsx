@@ -1,11 +1,16 @@
+// src/screens/agent/AgentTransferScreen.tsx
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TextInput, TouchableOpacity,
-  Alert, ActivityIndicator, Platform } from 'react-native';
+  Alert, ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius } from '../../theme';
 import { supabase } from '../../../lib/supabase';
 
 export default function AgentTransferScreen({ profile, navigation }: any) {
+  const { width } = useWindowDimensions();
+  const isDesktop = width > 768;
+  const isMobile = !isDesktop;
+
   const [amount, setAmount] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -63,9 +68,9 @@ export default function AgentTransferScreen({ profile, navigation }: any) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, isMobile && styles.bodyMobile]}>
         <Text style={styles.kicker}>CAISSE / VERSEMENT</Text>
-        <Text style={styles.title}>Nouveau versement</Text>
+        <Text style={[styles.title, isMobile && styles.titleMobile]}>Nouveau versement</Text>
         <Text style={styles.subtitle}>
           {today} · Cash point {cashpointName}
         </Text>
@@ -78,8 +83,8 @@ export default function AgentTransferScreen({ profile, navigation }: any) {
           </View>
         )}
 
-        <View style={styles.grid}>
-          <View style={styles.formCard}>
+        <View style={[styles.grid, isMobile && styles.gridMobile]}>
+          <View style={[styles.formCard, isMobile && styles.formCardMobile]}>
             <Text style={styles.cardTitle}>Détails du versement</Text>
             <Text style={styles.cardHint}>
               Les espèces remises au gérant sont enregistrées à part des ventes et des rapports.
@@ -116,9 +121,9 @@ export default function AgentTransferScreen({ profile, navigation }: any) {
             </TouchableOpacity>
           </View>
 
-          <View style={styles.summaryCard}>
+          <View style={[styles.summaryCard, isMobile && styles.summaryCardMobile]}>
             <Text style={styles.summaryLabel}>Espèces remises au gérant</Text>
-            <Text style={styles.summaryAmount}>
+            <Text style={[styles.summaryAmount, isMobile && { fontSize: 28 }]}>
               {(Number(amount.replace(/\s/g, '')) || 0).toLocaleString('fr-FR')} Ar
             </Text>
             <Text style={styles.summaryHint}>
@@ -134,8 +139,10 @@ export default function AgentTransferScreen({ profile, navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.cream },
   body: { padding: 28, gap: 8 },
+  bodyMobile: { padding: 16, gap: 8 },
   kicker: { fontSize: 11, letterSpacing: 1.5, fontWeight: '700', color: colors.violet },
   title: { fontSize: 34, fontWeight: '800', color: colors.ink },
+  titleMobile: { fontSize: 26 },
   subtitle: { fontSize: 14, color: colors.textMuted, marginBottom: 16 },
 
   // Styles du bandeau de succès
@@ -162,9 +169,11 @@ const styles = StyleSheet.create({
   },
 
   grid: { flexDirection: 'row', gap: 20, flexWrap: 'wrap' },
+  gridMobile: { flexDirection: 'column', gap: 16 },
 
   formCard: { flex: 2, minWidth: 320, backgroundColor: colors.card,
     borderRadius: radius.lg, padding: 24, borderWidth: 1, borderColor: colors.border },
+  formCardMobile: { minWidth: 0, padding: 16 },
   cardTitle: { fontSize: 18, fontWeight: '700', color: colors.ink, marginBottom: 6 },
   cardHint: { fontSize: 13, color: colors.textMuted, marginBottom: 20 },
   label: { fontSize: 13, fontWeight: '600', color: colors.textDark, marginBottom: 8, marginTop: 12 },
@@ -176,6 +185,7 @@ const styles = StyleSheet.create({
 
   summaryCard: { flex: 1, minWidth: 260, backgroundColor: colors.ink,
     borderRadius: radius.lg, padding: 24, justifyContent: 'center' },
+  summaryCardMobile: { minWidth: 0, padding: 20 },
   summaryLabel: { color: colors.textOnDarkMuted, fontSize: 13, marginBottom: 10 },
   summaryAmount: { color: colors.textOnDark, fontSize: 34, fontWeight: '800', marginBottom: 12 },
   summaryHint: { color: colors.textOnDarkMuted, fontSize: 12, lineHeight: 18 },

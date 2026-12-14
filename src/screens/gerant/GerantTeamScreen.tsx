@@ -1,6 +1,6 @@
 // src/screens/gerant/GerantTeamScreen.tsx
 import React, { useState, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,6 +28,10 @@ interface Agent {
 }
 
 export default function GerantTeamScreen({ navigation }: any) {
+  const { width } = useWindowDimensions();
+  const isDesktop = width > 768;
+  const isMobile = !isDesktop;
+
   const [loading, setLoading] = useState(true);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [selectedAgent, setSelectedAgent] = useState<Agent | null>(null);
@@ -76,18 +80,6 @@ export default function GerantTeamScreen({ navigation }: any) {
     if (!error) {
       fetchAgents();
       setSelectedAgent({ ...agent, is_active: !agent.is_active });
-    }
-  }
-
-  async function updateAgentCashPoint(agent: Agent, newCashPoint: string) {
-    const { error } = await supabase
-      .from('profiles')
-      .update({ cash_point: newCashPoint })
-      .eq('id', agent.id);
-
-    if (!error) {
-      fetchAgents();
-      setSelectedAgent({ ...agent, cash_point: newCashPoint });
     }
   }
 
@@ -144,7 +136,7 @@ export default function GerantTeamScreen({ navigation }: any) {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* MODALE FEEDBACK */}
+      {/* MODALES (inchangées) */}
       <Modal transparent visible={!!feedback} animationType="fade" onRequestClose={() => setFeedback(null)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -160,7 +152,6 @@ export default function GerantTeamScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      {/* MODALE CRÉATION AGENT */}
       <Modal transparent visible={showAddModal} animationType="slide" onRequestClose={() => setShowAddModal(false)}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { maxWidth: 500, padding: 24 }]}>
@@ -196,27 +187,30 @@ export default function GerantTeamScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, isMobile && styles.bodyMobile]}>
         
         {/* HEADER */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.title}>Équipe et cash points</Text>
+        <View style={[styles.header, isMobile && styles.headerMobile]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, isMobile && styles.titleMobile]}>Équipe et cash points</Text>
             <Text style={styles.subtitle}>Créez les comptes agents et gérez leurs affectations.</Text>
           </View>
-          <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
-            <Ionicons name="add" size={18} color="#FFF" />
-            <Text style={styles.addBtnText}>Créer un compte</Text>
-          </TouchableOpacity>
+          {/* Bouton visible UNIQUEMENT sur Desktop */}
+          {isDesktop && (
+            <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
+              <Ionicons name="add" size={18} color="#FFF" />
+              <Text style={styles.addBtnText}>Créer un compte</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* FILTRES */}
-        <View style={styles.filtersRow}>
+        <View style={[styles.filtersRow, isMobile && styles.filtersRowMobile]}>
           {/* Filtre Cash Point */}
-          <View>
+          <View style={{ zIndex: 10, flex: isMobile ? 1 : undefined }}>
             <TouchableOpacity style={styles.filterBtn} onPress={() => setShowCashPointDropdown(!showCashPointDropdown)}>
               <Ionicons name="wallet-outline" size={14} color={COLORS.text} />
-              <Text style={styles.filterText}>{filterCashPoint === 'tous' ? 'Tous les cash points' : filterCashPoint}</Text>
+              <Text style={styles.filterText} numberOfLines={1}>{filterCashPoint === 'tous' ? 'Tous les cash points' : filterCashPoint}</Text>
               <Ionicons name="chevron-down" size={14} color={COLORS.textMuted} />
             </TouchableOpacity>
             {showCashPointDropdown && (
@@ -234,7 +228,7 @@ export default function GerantTeamScreen({ navigation }: any) {
           </View>
 
           {/* Filtre Statut */}
-          <View>
+          <View style={{ zIndex: 10, flex: isMobile ? 1 : undefined }}>
             <TouchableOpacity style={styles.filterBtn} onPress={() => setShowStatusDropdown(!showStatusDropdown)}>
               <Ionicons name="chevron-down" size={14} color={COLORS.text} />
               <Text style={styles.filterText}>{filterStatus === 'tous' ? 'Tous les statuts' : filterStatus === 'actif' ? 'Actif' : 'Désactivé'}</Text>
@@ -252,37 +246,74 @@ export default function GerantTeamScreen({ navigation }: any) {
         </View>
 
         {/* CONTENU PRINCIPAL */}
-        <View style={styles.mainRow}>
+        <View style={[styles.mainRow, isMobile && styles.mainRowMobile]}>
+          
           {/* LISTE DES AGENTS */}
-          <View style={[styles.card, { flex: 2 }]}>
+          <View style={[styles.card, { flex: 2 }, isMobile && styles.cardMobile]}>
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Comptes agents</Text>
               <Text style={styles.cardLink}>{filteredAgents.length} comptes</Text>
             </View>
             
-            <View style={styles.tableHeader}>
-              <Text style={[styles.th, { flex: 2, textAlign: 'left' }]}>AGENT</Text>
-              <Text style={styles.th}>CASH POINT</Text>
-              <Text style={styles.th}>STATUT</Text>
-            </View>
-
-            {filteredAgents.map((agent) => (
-              <TouchableOpacity key={agent.id} style={[styles.tr, selectedAgent?.id === agent.id && styles.trSelected]} onPress={() => setSelectedAgent(agent)}>
-                <Text style={[styles.td, { flex: 2, textAlign: 'left', fontWeight: '600' }]}>{agent.full_name}</Text>
-                <Text style={styles.td}>{agent.cash_point || '-'}</Text>
-                <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                  <View style={[styles.statusBadge, agent.is_active ? styles.statusActive : styles.statusInactive]}>
-                    <Text style={[styles.statusText, { color: agent.is_active ? COLORS.green : COLORS.red }]}>
-                      {agent.is_active ? 'Actif' : 'Désactivé'}
-                    </Text>
-                  </View>
+            {/* VERSION DESKTOP (Tableau) */}
+            {isDesktop && (
+              <>
+                <View style={styles.tableHeader}>
+                  <Text style={[styles.th, { flex: 2, textAlign: 'left' }]}>AGENT</Text>
+                  <Text style={styles.th}>CASH POINT</Text>
+                  <Text style={styles.th}>STATUT</Text>
                 </View>
-              </TouchableOpacity>
-            ))}
+
+                {filteredAgents.map((agent) => (
+                  <TouchableOpacity key={agent.id} style={[styles.tr, selectedAgent?.id === agent.id && styles.trSelected]} onPress={() => setSelectedAgent(agent)}>
+                    <Text style={[styles.td, { flex: 2, textAlign: 'left', fontWeight: '600' }]}>{agent.full_name}</Text>
+                    <Text style={styles.td}>{agent.cash_point || '-'}</Text>
+                    <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                      <View style={[styles.statusBadge, agent.is_active ? styles.statusActive : styles.statusInactive]}>
+                        <Text style={[styles.statusText, { color: agent.is_active ? COLORS.green : COLORS.red }]}>
+                          {agent.is_active ? 'Actif' : 'Désactivé'}
+                        </Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </>
+            )}
+
+            {/* VERSION MOBILE (Cartes empilées) */}
+            {isMobile && (
+              <View style={styles.mobileList}>
+                {filteredAgents.map((agent) => (
+                  <TouchableOpacity 
+                    key={agent.id} 
+                    style={[styles.mobileAgentCard, selectedAgent?.id === agent.id && styles.mobileAgentCardSelected]} 
+                    onPress={() => setSelectedAgent(agent)}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.mobileAgentName}>{agent.full_name}</Text>
+                      <Text style={styles.mobileAgentCashPoint}>{agent.cash_point || 'Non assigné'}</Text>
+                    </View>
+                    <View style={styles.mobileAgentRight}>
+                      <View style={[styles.statusBadge, agent.is_active ? styles.statusActive : styles.statusInactive]}>
+                        <Text style={[styles.statusText, { color: agent.is_active ? COLORS.green : COLORS.red }]}>
+                          {agent.is_active ? 'Actif' : 'Désactivé'}
+                        </Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+                    </View>
+                  </TouchableOpacity>
+                ))}
+                
+                {/* Bouton création en bas pour mobile */}
+                <TouchableOpacity style={styles.mobileAddBtn} onPress={() => setShowAddModal(true)}>
+                  <Text style={styles.mobileAddBtnText}>+ Créer un compte</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
 
           {/* DÉTAIL AGENT */}
-          <View style={[styles.card, { flex: 1 }]}>
+          <View style={[styles.card, { flex: 1 }, isMobile && styles.cardMobile]}>
             {selectedAgent ? (
               <>
                 <View style={styles.cardHeader}>
@@ -299,15 +330,22 @@ export default function GerantTeamScreen({ navigation }: any) {
 
                 <Text style={styles.helperText}>Accès limité à son cash point, ses rapports et sa paie.</Text>
 
-                <View style={styles.actions}>
+                <View style={[styles.actions, isMobile && styles.actionsMobile]}>
                   <TouchableOpacity 
-                    style={[styles.actionBtn, styles.actionBtnValidate]} 
+                    style={[styles.actionBtn, styles.actionBtnOutline, isMobile && { flex: 1 }]} 
                     onPress={() => toggleAgentStatus(selectedAgent)}
                   >
-                    <Text style={styles.actionBtnValidateText}>
+                    <Text style={styles.actionBtnOutlineText}>
                       {selectedAgent.is_active ? 'Désactiver' : 'Activer'}
                     </Text>
                   </TouchableOpacity>
+
+                  {/* Le bouton "Enregistrer" est visible UNIQUEMENT sur Mobile pour matcher la maquette */}
+                  {isMobile && (
+                    <TouchableOpacity style={[styles.actionBtn, styles.actionBtnValidate, { flex: 1 }]}>
+                      <Text style={styles.actionBtnValidateText}>Enregistrer</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               </>
             ) : (
@@ -317,15 +355,15 @@ export default function GerantTeamScreen({ navigation }: any) {
         </View>
 
         {/* CASH POINTS DU RÉSEAU */}
-        <View style={styles.card}>
+        <View style={[styles.card, isMobile && styles.cardMobile]}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Cash points du réseau</Text>
             <Text style={styles.cardLink}>{cashPointStats.length} cash points</Text>
           </View>
           
-          <View style={styles.cpGrid}>
+          <View style={[styles.cpGrid, isMobile && styles.cpGridMobile]}>
             {cashPointStats.map((cp) => (
-              <View key={cp.name} style={styles.cpCard}>
+              <View key={cp.name} style={[styles.cpCard, isMobile && styles.cpCardMobile]}>
                 <Text style={styles.cpCardTitle}>{cp.name}</Text>
                 <Text style={styles.cpCardSub}>
                   {cp.active} agent(s) actif(s)
@@ -344,57 +382,88 @@ export default function GerantTeamScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.bg },
-  body: { padding: 32, gap: 24 },
   
+  body: { padding: 32, gap: 24 },
+  bodyMobile: { padding: 16, gap: 16 },
+
+  // Header
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  headerMobile: { flexDirection: 'column', alignItems: 'stretch', gap: 12 },
   title: { fontSize: 28, fontWeight: '800', color: COLORS.text },
+  titleMobile: { fontSize: 24 },
   subtitle: { fontSize: 14, color: COLORS.textMuted, marginTop: 4 },
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.text, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 },
   addBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
 
+  // Filtres
   filtersRow: { flexDirection: 'row', gap: 12, zIndex: 10 },
+  filtersRowMobile: { flexDirection: 'row', gap: 8, zIndex: 10 },
+  // On remet les styles exacts du Desktop d'origine
   filterBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.card, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border, paddingVertical: 10, paddingHorizontal: 16 },
   filterText: { fontSize: 13, fontWeight: '600', color: COLORS.text },
   dropdown: { position: 'absolute', top: 45, left: 0, backgroundColor: COLORS.card, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border, minWidth: 220, zIndex: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 8 },
   dropdownItem: { padding: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   dropdownText: { fontSize: 13, color: COLORS.text },
 
+  // Layout principal
   mainRow: { flexDirection: 'row', gap: 16 },
+  mainRowMobile: { flexDirection: 'column', gap: 16 },
+  
   card: { backgroundColor: COLORS.card, borderRadius: 12, padding: 20, borderWidth: 1, borderColor: COLORS.border },
+  cardMobile: { padding: 16, borderRadius: 12 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
   cardSubtitle: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
   cardLink: { fontSize: 13, color: COLORS.purple, fontWeight: '600' },
 
+  // Desktop tableau
   tableHeader: { flexDirection: 'row', backgroundColor: '#F8F7F4', padding: 8, borderRadius: 6, marginBottom: 4 },
   th: { flex: 1, fontSize: 10, fontWeight: '700', color: COLORS.textMuted, textAlign: 'right', textTransform: 'uppercase' },
   tr: { flexDirection: 'row', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F8F7F4', alignItems: 'center' },
   trSelected: { backgroundColor: '#F8F7F4' },
   td: { flex: 1, fontSize: 13, color: COLORS.text, textAlign: 'right' },
 
+  // Mobile liste cartes
+  mobileList: { gap: 8 },
+  mobileAgentCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F8F7F4' },
+  mobileAgentCardSelected: { backgroundColor: '#F8F7F4', borderRadius: 8, paddingHorizontal: 8, marginHorizontal: -8 },
+  mobileAgentName: { fontSize: 15, fontWeight: '600', color: COLORS.text },
+  mobileAgentCashPoint: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
+  mobileAgentRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mobileAddBtn: { backgroundColor: COLORS.purple, borderRadius: 8, paddingVertical: 12, alignItems: 'center', marginTop: 8 },
+  mobileAddBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+
+  // Statuts
   statusBadge: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999 },
   statusActive: { backgroundColor: COLORS.greenSoft },
   statusInactive: { backgroundColor: COLORS.redSoft },
   statusText: { fontSize: 10, fontWeight: '700' },
 
+  // Détail agent
   sectionTitle: { fontSize: 12, fontWeight: '700', color: COLORS.textMuted, textTransform: 'uppercase', marginBottom: 8 },
   cashPointDisplay: { backgroundColor: '#F8F7F4', padding: 12, borderRadius: 8, marginBottom: 8 },
   cashPointText: { fontSize: 14, fontWeight: '600', color: COLORS.text },
   helperText: { fontSize: 12, color: COLORS.textMuted, marginBottom: 16 },
 
   actions: { flexDirection: 'row', gap: 10 },
+  actionsMobile: { flexDirection: 'row', gap: 8 }, 
   actionBtn: { flex: 1, padding: 12, borderRadius: 8, alignItems: 'center' },
+  actionBtnOutline: { backgroundColor: '#F8F7F4', borderWidth: 1, borderColor: COLORS.border },
+  actionBtnOutlineText: { color: COLORS.text, fontWeight: '700', fontSize: 13 },
   actionBtnValidate: { backgroundColor: COLORS.purple },
   actionBtnValidateText: { color: '#FFF', fontWeight: '700', fontSize: 13 },
 
   emptyText: { textAlign: 'center', color: COLORS.textMuted, padding: 20 },
 
+  // Cash points du réseau
   cpGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  cpGridMobile: { flexDirection: 'column', gap: 8 },
   cpCard: { flex: 1, minWidth: 200, backgroundColor: '#F8F7F4', borderRadius: 8, padding: 16 },
+  cpCardMobile: { minWidth: '100%', padding: 12 },
   cpCardTitle: { fontSize: 14, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
   cpCardSub: { fontSize: 12, color: COLORS.textMuted },
 
-  // Modale
+  // Modales
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalContent: { backgroundColor: COLORS.card, borderRadius: 16, padding: 30, width: '100%', maxWidth: 400, alignItems: 'center' },
   modalIconBox: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
