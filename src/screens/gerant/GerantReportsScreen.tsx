@@ -1,6 +1,6 @@
 // src/screens/gerant/GerantReportsScreen.tsx
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput, Platform } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput, Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +19,10 @@ const COLORS = {
 };
 
 export default function GerantReportsScreen({ navigation }: any) {
+  const { width } = useWindowDimensions();
+  const isDesktop = width > 768;
+  const isMobile = !isDesktop;
+
   const [loading, setLoading] = useState(true);
   const [reports, setReports] = useState<any[]>([]);
   const [selectedReport, setSelectedReport] = useState<any>(null);
@@ -41,6 +45,9 @@ export default function GerantReportsScreen({ navigation }: any) {
   const [modalType, setModalType] = useState<'success' | 'error'>('success');
   const [varianceModalVisible, setVarianceModalVisible] = useState(false);
   const [varianceReason, setVarianceReason] = useState('');
+
+  // État local pour le mobile (afficher le détail)
+  const [showMobileDetail, setShowMobileDetail] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -80,6 +87,7 @@ export default function GerantReportsScreen({ navigation }: any) {
 
   async function selectReport(report: any) {
     setSelectedReport(report);
+    if (isMobile) setShowMobileDetail(true); 
     loadReportDetails(report);
   }
 
@@ -148,9 +156,77 @@ export default function GerantReportsScreen({ navigation }: any) {
     return <View style={styles.center}><ActivityIndicator size="large" color={COLORS.purple} /></View>;
   }
 
+  const renderDetail = () => {
+    if (!selectedReport) return <Text style={styles.emptyText}>Sélectionnez un rapport pour voir le détail.</Text>;
+
+    return (
+      <>
+        <View style={styles.cardHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle}>
+              {selectedReport.agent?.cash_point} · Cycle {selectedReport.cycle_number || '01'}
+            </Text>
+            <Text style={styles.cardSubtitle}>
+              {selectedReport.agent?.full_name} · {new Date(selectedReport.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+            </Text>
+          </View>
+          <View style={[styles.statusBadge, 
+            selectedReport.status === 'valide' ? styles.statusValid : 
+            selectedReport.status === 'ecart' ? styles.statusEcart : styles.statusPending
+          ]}>
+            <Text style={styles.statusText}>
+              {selectedReport.status === 'valide' ? 'Validé' : selectedReport.status === 'ecart' ? 'Écart' : 'À valider'}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={styles.sectionTitle}>Produits et opérations</Text>
+        <View style={styles.tableHeader}>
+          <Text style={[styles.th, { flex: 1, textAlign: 'left' }]}>SAISIE</Text>
+          <Text style={styles.th}>DÉTAIL</Text>
+          <Text style={styles.th}>RÉSULTAT</Text>
+        </View>
+
+        {selectedLines.map((line: any) => (
+          <View key={line.id} style={styles.tr}>
+            <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>{line.products?.name}</Text>
+            <Text style={styles.td}>{line.initial_stock} + {line.added_quantity} - {line.returned_quantity}</Text>
+            <Text style={[styles.td, { fontWeight: '700' }]}>{line.sold_quantity} vendues</Text>
+          </View>
+        ))}
+
+        {selectedMmOps.map((op: any) => (
+          <View key={op.id} style={styles.tr}>
+            <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>{op.operator} · {op.operation_type}</Text>
+            <Text style={styles.td}>{op.amount?.toLocaleString('fr-FR')} Ar</Text>
+            <Text style={styles.td}>{op.calculated_bonus?.toLocaleString('fr-FR')} Ar de bonus</Text>
+          </View>
+        ))}
+
+        <View style={styles.ecartBox}>
+          <Text style={styles.ecartBoxTitle}>Écart constaté : {selectedReport.cash_variance?.toLocaleString('fr-FR')} Ar</Text>
+          <Text style={styles.ecartBoxSub}>Espèces théoriques : {selectedReport.theoretical_cash?.toLocaleString('fr-FR')} Ar</Text>
+        </View>
+
+        {selectedReport.status === 'en_attente' && (
+          <View style={[styles.actions, isMobile && { flexDirection: 'column' }]}>
+            <TouchableOpacity style={[styles.actionBtn, styles.actionBtnReject]} onPress={() => setVarianceModalVisible(true)}>
+              <Ionicons name="flag-outline" size={16} color={COLORS.red} />
+              <Text style={styles.actionBtnRejectText}>Signaler l'écart</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.actionBtn, styles.actionBtnValidate]} onPress={handleValidate}>
+              <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.actionBtnValidateText}>Valider le rapport</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container}>
-      {/* MODALE DE FEEDBACK */}
+      {/* MODALES */}
       <Modal transparent visible={modalVisible} animationType="fade" onRequestClose={() => setModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -170,7 +246,6 @@ export default function GerantReportsScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      {/* MODALE SIGNALEMENT */}
       <Modal transparent visible={varianceModalVisible} animationType="fade" onRequestClose={() => setVarianceModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -195,27 +270,28 @@ export default function GerantReportsScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, isMobile && styles.bodyMobile]}>
         
         {/* HEADER */}
         <View style={styles.header}>
-          <Text style={styles.title}>Rapports journaliers</Text>
+          <Text style={[styles.title, isMobile && styles.titleMobile]}>Rapports journaliers</Text>
           <Text style={styles.subtitle}>Consultez l'historique du réseau et validez les rapports transmis.</Text>
         </View>
 
         {/* FILTRES */}
-        <View style={styles.filtersRow}>
+        <View style={[styles.filtersRow, isMobile && styles.filtersRowMobile]}>
+          
           {/* Filtre Cash Point */}
-          <View>
+          <View style={{ zIndex: 10, flex: isMobile ? 1 : undefined }}>
             <TouchableOpacity style={styles.filterBtn} onPress={() => setShowCashPointDropdown(!showCashPointDropdown)}>
               <Ionicons name="wallet-outline" size={14} color={COLORS.text} />
-              <Text style={styles.filterText}>
+              <Text style={styles.filterText} numberOfLines={1}>
                 {filterCashPoint === 'tous' ? 'Tous les cash points' : filterCashPoint}
               </Text>
               <Ionicons name="chevron-down" size={14} color={COLORS.textMuted} />
             </TouchableOpacity>
             {showCashPointDropdown && (
-              <View style={styles.dropdown}>
+              <View style={[styles.dropdown, isMobile && styles.dropdownMobile]}>
                 <TouchableOpacity style={styles.dropdownItem} onPress={() => { setFilterCashPoint('tous'); setShowCashPointDropdown(false); }}>
                   <Text style={[styles.dropdownText, filterCashPoint === 'tous' && { color: COLORS.purple, fontWeight: '700' }]}>Tous les cash points</Text>
                 </TouchableOpacity>
@@ -229,17 +305,17 @@ export default function GerantReportsScreen({ navigation }: any) {
           </View>
 
           {/* Filtre Statut */}
-          <View>
+          <View style={{ zIndex: 10, flex: isMobile ? 1 : undefined }}>
             <TouchableOpacity style={styles.filterBtn} onPress={() => setShowStatusDropdown(!showStatusDropdown)}>
               <Ionicons name="chevron-down" size={14} color={COLORS.text} />
-              <Text style={styles.filterText}>
+              <Text style={styles.filterText} numberOfLines={1}>
                 {filterStatus === 'tous' ? 'Tous les statuts' : 
                  filterStatus === 'en_attente' ? 'À valider' : 
                  filterStatus === 'valide' ? 'Validés' : 'Écarts'}
               </Text>
             </TouchableOpacity>
             {showStatusDropdown && (
-              <View style={styles.dropdown}>
+              <View style={[styles.dropdown, isMobile && styles.dropdownMobile]}>
                 {['tous', 'en_attente', 'valide', 'ecart'].map((s) => (
                   <TouchableOpacity key={s} style={styles.dropdownItem} onPress={() => { setFilterStatus(s as any); setShowStatusDropdown(false); }}>
                     <Text style={[styles.dropdownText, filterStatus === s && { color: COLORS.purple, fontWeight: '700' }]}>
@@ -251,8 +327,8 @@ export default function GerantReportsScreen({ navigation }: any) {
             )}
           </View>
 
-          {/* Filtre Date (HTML input sur web, TextInput sur mobile) */}
-          <View style={styles.dateFilterContainer}>
+          {/* Filtre Date (prend toute la largeur sur mobile) */}
+          <View style={[styles.dateFilterContainer, isMobile && { width: '100%' }]}>
             <Ionicons name="calendar-outline" size={14} color={COLORS.text} />
             {Platform.OS === 'web' ? (
               // @ts-ignore
@@ -261,13 +337,8 @@ export default function GerantReportsScreen({ navigation }: any) {
                 value={filterDate}
                 onChange={(e) => setFilterDate(e.target.value)}
                 style={{
-                  border: 'none',
-                  outline: 'none',
-                  fontSize: 13,
-                  fontWeight: '600',
-                  color: COLORS.text,
-                  backgroundColor: 'transparent',
-                  fontFamily: 'inherit',
+                  border: 'none', outline: 'none', fontSize: 13, fontWeight: '600',
+                  color: COLORS.text, backgroundColor: 'transparent', fontFamily: 'inherit', flex: 1, width: '100%'
                 }}
               />
             ) : (
@@ -286,11 +357,11 @@ export default function GerantReportsScreen({ navigation }: any) {
           </View>
         </View>
 
-        {/* CONTENU PRINCIPAL (2 colonnes) */}
-        <View style={styles.mainRow}>
+        {/* CONTENU PRINCIPAL */}
+        <View style={[styles.mainRow, isMobile && styles.mainRowMobile]}>
           
-          {/* COLONNE GAUCHE : LISTE */}
-          <View style={[styles.card, { flex: 1 }]}>
+          {/* LISTE DES RAPPORTS */}
+          <View style={[styles.card, isDesktop && { flex: 1 }, isMobile && styles.cardMobile, isMobile && showMobileDetail && { display: 'none' }]}>
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Rapports reçus</Text>
               <Text style={styles.cardLink}>{filteredReports.filter(r => r.status === 'en_attente').length} à valider</Text>
@@ -335,74 +406,22 @@ export default function GerantReportsScreen({ navigation }: any) {
             )}
           </View>
 
-          {/* COLONNE DROITE : DÉTAIL */}
-          <View style={[styles.card, { flex: 1 }]}>
-            {selectedReport ? (
-              <>
-                <View style={styles.cardHeader}>
-                  <View>
-                    <Text style={styles.cardTitle}>{selectedReport.agent?.cash_point} · Cycle {selectedReport.cycle_number || '01'}</Text>
-                    <Text style={styles.cardSubtitle}>{selectedReport.agent?.full_name} · {new Date(selectedReport.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</Text>
-                  </View>
-                  <View style={[styles.statusBadge, 
-                    selectedReport.status === 'valide' ? styles.statusValid : 
-                    selectedReport.status === 'ecart' ? styles.statusEcart : styles.statusPending
-                  ]}>
-                    <Text style={styles.statusText}>
-                      {selectedReport.status === 'valide' ? 'Validé' : selectedReport.status === 'ecart' ? 'Écart' : 'À valider'}
-                    </Text>
-                  </View>
-                </View>
-
-                <Text style={styles.sectionTitle}>Produits et opérations</Text>
-                <View style={styles.tableHeader}>
-                  <Text style={[styles.th, { flex: 1, textAlign: 'left' }]}>SAISIE</Text>
-                  <Text style={styles.th}>DÉTAIL</Text>
-                  <Text style={styles.th}>RÉSULTAT</Text>
-                </View>
-
-                {selectedLines.map((line: any) => (
-                  <View key={line.id} style={styles.tr}>
-                    <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>{line.products?.name}</Text>
-                    <Text style={styles.td}>{line.initial_stock} + {line.added_quantity} - {line.returned_quantity}</Text>
-                    <Text style={[styles.td, { fontWeight: '700' }]}>{line.sold_quantity} vendues</Text>
-                  </View>
-                ))}
-
-                {selectedMmOps.map((op: any) => (
-                  <View key={op.id} style={styles.tr}>
-                    <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>{op.operator} · {op.operation_type}</Text>
-                    <Text style={styles.td}>{op.amount?.toLocaleString('fr-FR')} Ar</Text>
-                    <Text style={styles.td}>{op.calculated_bonus?.toLocaleString('fr-FR')} Ar de bonus</Text>
-                  </View>
-                ))}
-
-                <View style={styles.ecartBox}>
-                  <Text style={styles.ecartBoxTitle}>Écart constaté : {selectedReport.cash_variance?.toLocaleString('fr-FR')} Ar</Text>
-                  <Text style={styles.ecartBoxSub}>Espèces théoriques : {selectedReport.theoretical_cash?.toLocaleString('fr-FR')} Ar</Text>
-                </View>
-
-                {selectedReport.status === 'en_attente' && (
-                  <View style={styles.actions}>
-                    <TouchableOpacity style={[styles.actionBtn, styles.actionBtnReject]} onPress={() => setVarianceModalVisible(true)}>
-                      <Ionicons name="flag-outline" size={16} color={COLORS.red} />
-                      <Text style={styles.actionBtnRejectText}>Signaler l'écart</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[styles.actionBtn, styles.actionBtnValidate]} onPress={handleValidate}>
-                      <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
-                      <Text style={styles.actionBtnValidateText}>Valider le rapport</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </>
-            ) : (
-              <Text style={styles.emptyText}>Sélectionnez un rapport pour voir le détail.</Text>
+          {/* DÉTAIL DU RAPPORT */}
+          <View style={[styles.card, isDesktop && { flex: 1 }, isMobile && styles.cardMobile, isMobile && !showMobileDetail && { display: 'none' }]}>
+            
+            {isMobile && (
+              <TouchableOpacity style={styles.backBtn} onPress={() => setShowMobileDetail(false)}>
+                <Ionicons name="arrow-back" size={16} color={COLORS.purple} />
+                <Text style={styles.backBtnText}>Retour à la liste</Text>
+              </TouchableOpacity>
             )}
+
+            {renderDetail()}
           </View>
         </View>
 
         {/* JOURNAL DES CORRECTIONS */}
-        <View style={styles.card}>
+        <View style={[styles.card, isMobile && styles.cardMobile]}>
           <Text style={styles.cardTitle}>Journal des corrections</Text>
           <Text style={styles.cardSubtitle}>Aucune correction enregistrée pour ce cycle.</Text>
         </View>
@@ -416,12 +435,16 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.bg },
   body: { padding: 32, gap: 24 },
+  bodyMobile: { padding: 16, gap: 16 },
   
   header: { marginBottom: 8 },
   title: { fontSize: 28, fontWeight: '800', color: COLORS.text },
+  titleMobile: { fontSize: 24 },
   subtitle: { fontSize: 14, color: COLORS.textMuted, marginTop: 4 },
 
+  // FILTRES (Desktop et Mobile)
   filtersRow: { flexDirection: 'row', gap: 12, zIndex: 10 },
+  filtersRowMobile: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, zIndex: 10 },
   filterBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.card, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border, paddingVertical: 10, paddingHorizontal: 16 },
   filterText: { fontSize: 13, fontWeight: '600', color: COLORS.text },
 
@@ -429,11 +452,16 @@ const styles = StyleSheet.create({
   dateInput: { fontSize: 13, fontWeight: '600', color: COLORS.text, minWidth: 100 },
 
   dropdown: { position: 'absolute', top: 45, left: 0, backgroundColor: COLORS.card, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border, minWidth: 220, zIndex: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 8 },
+  // Sur mobile, le dropdown prend la largeur de son conteneur
+  dropdownMobile: { minWidth: 0, width: '100%' },
   dropdownItem: { padding: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   dropdownText: { fontSize: 13, color: COLORS.text },
 
   mainRow: { flexDirection: 'row', gap: 16 },
+  mainRowMobile: { flexDirection: 'column', gap: 16 },
+  
   card: { backgroundColor: COLORS.card, borderRadius: 12, padding: 20, borderWidth: 1, borderColor: COLORS.border },
+  cardMobile: { padding: 16, borderRadius: 12 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
   cardSubtitle: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
@@ -466,6 +494,9 @@ const styles = StyleSheet.create({
   actionBtnValidateText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
 
   emptyText: { textAlign: 'center', color: COLORS.textMuted, padding: 40 },
+
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
+  backBtnText: { fontSize: 14, fontWeight: '700', color: COLORS.purple },
 
   // Modales
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },

@@ -1,10 +1,11 @@
 // src/screens/gerant/GerantSettingsScreen.tsx
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput, Alert } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput, Alert, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
+import ConfirmModal from '../../components/ConfirmModal'; // <-- AJOUT
 
 const COLORS = {
   bg: '#F8F7F4',
@@ -23,6 +24,10 @@ const COLORS = {
 const TABS = ['Produits et tarifs', 'Bonus mobile money', 'Taux de paie'];
 
 export default function GerantSettingsScreen({ navigation }: any) {
+  const { width } = useWindowDimensions();
+  const isDesktop = width > 768;
+  const isMobile = !isDesktop;
+
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('Produits et tarifs');
   const [products, setProducts] = useState<any[]>([]);
@@ -41,6 +46,9 @@ export default function GerantSettingsScreen({ navigation }: any) {
   const [payrollForm, setPayrollForm] = useState({ daily_salary: 0, daily_meal: 0, prime_per_unit: 0 });
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error', message: string } | null>(null);
 
+  // Déconnexion
+  const [isLogoutModalVisible, setLogoutModalVisible] = useState(false);
+
   useFocusEffect(
     useCallback(() => {
       fetchData();
@@ -54,7 +62,6 @@ export default function GerantSettingsScreen({ navigation }: any) {
     setProducts(prodData || []);
 
     const { data: bonusData } = await supabase.from('bonus_scales').select('*').order('min_amount');
-    console.log("BARÈMES REÇUS:", bonusData); // <-- LOG POUR VÉRIFIER
     setBonusScales(bonusData || []);
 
     const { data: payrollData } = await supabase.from('payroll_settings').select('*').single();
@@ -100,7 +107,6 @@ export default function GerantSettingsScreen({ navigation }: any) {
     }
   }
 
-  // Ajouter un nouveau barème
   async function handleAddBonus() {
     if (!newBonus.min_amount || !newBonus.max_amount || !newBonus.bonus_amount) {
       setFeedback({ type: 'error', message: 'Veuillez remplir tous les champs.' });
@@ -119,12 +125,11 @@ export default function GerantSettingsScreen({ navigation }: any) {
       setFeedback({ type: 'error', message: error.message });
     } else {
       setNewBonus({ min_amount: '', max_amount: '', bonus_amount: '' });
-      await fetchData(); // <-- ATTENDRE LA FIN
+      await fetchData();
       setFeedback({ type: 'success', message: 'Barème ajouté !' });
     }
   }
 
-  // Modifier un barème existant
   async function handleUpdateBonus() {
     if (!editingBonus) return;
 
@@ -142,12 +147,11 @@ export default function GerantSettingsScreen({ navigation }: any) {
     } else {
       setEditingBonus(null);
       setNewBonus({ min_amount: '', max_amount: '', bonus_amount: '' });
-      await fetchData(); // <-- ATTENDRE LA FIN
+      await fetchData();
       setFeedback({ type: 'success', message: 'Barème modifié !' });
     }
   }
 
-  // Supprimer un barème
   async function handleDeleteBonus(id: number) {
     Alert.alert(
       "Supprimer le barème",
@@ -162,7 +166,7 @@ export default function GerantSettingsScreen({ navigation }: any) {
             if (error) {
               setFeedback({ type: 'error', message: error.message });
             } else {
-              await fetchData(); // <-- ATTENDRE LA FIN
+              await fetchData();
               setFeedback({ type: 'success', message: 'Barème supprimé !' });
             }
           }
@@ -181,10 +185,15 @@ export default function GerantSettingsScreen({ navigation }: any) {
       setFeedback({ type: 'error', message: error.message });
     } else {
       setShowPayrollModal(false);
-      await fetchData(); // <-- ATTENDRE LA FIN
+      await fetchData();
       setFeedback({ type: 'success', message: 'Taux de paie mis à jour !' });
     }
   }
+
+  const handleLogout = async () => {
+    setLogoutModalVisible(false);
+    await supabase.auth.signOut();
+  };
 
   const filteredBonus = bonusScales.filter(b => b.operator === selectedOperator && b.operation_type === selectedOperation);
 
@@ -194,6 +203,15 @@ export default function GerantSettingsScreen({ navigation }: any) {
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* MODALE DE DÉCONNEXION */}
+      <ConfirmModal
+        visible={isLogoutModalVisible}
+        title="Déconnexion"
+        message="Voulez-vous vraiment vous déconnecter ?"
+        onConfirm={handleLogout}
+        onCancel={() => setLogoutModalVisible(false)}
+      />
+
       {/* MODALE FEEDBACK */}
       <Modal transparent visible={!!feedback} animationType="fade" onRequestClose={() => setFeedback(null)}>
         <View style={styles.modalOverlay}>
@@ -248,7 +266,6 @@ export default function GerantSettingsScreen({ navigation }: any) {
             <Text style={styles.modalMessage}>Opérateur : {selectedOperator} · {selectedOperation}</Text>
 
             <ScrollView style={{ width: '100%', maxHeight: 300 }}>
-              {/* Liste des barèmes existants */}
               {filteredBonus.map((b) => (
                 <View key={b.id} style={styles.bonusRow}>
                   <View style={{ flex: 1 }}>
@@ -274,7 +291,6 @@ export default function GerantSettingsScreen({ navigation }: any) {
               ))}
             </ScrollView>
 
-            {/* Formulaire d'ajout / modification */}
             <View style={{ width: '100%', marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: COLORS.border }}>
               <Text style={styles.label}>{editingBonus ? 'Modifier le barème' : 'Ajouter un barème'}</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -346,16 +362,25 @@ export default function GerantSettingsScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, isMobile && styles.bodyMobile]}>
         
         {/* HEADER */}
-        <View style={styles.header}>
-          <Text style={styles.title}>Référentiel et barèmes</Text>
-          <Text style={styles.subtitle}>Gérez les tarifs, les bonus opérateurs et les taux de paie.</Text>
+        <View style={[styles.header, isMobile && styles.headerMobile]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, isMobile && styles.titleMobile]}>Référentiel et barèmes</Text>
+            <Text style={styles.subtitle}>Gérez les tarifs, les bonus opérateurs et les taux de paie.</Text>
+          </View>
+          
+          {/* BOUTON DE DÉCONNEXION (Mobile uniquement) */}
+          {isMobile && (
+            <TouchableOpacity style={styles.logoutBtn} onPress={() => setLogoutModalVisible(true)}>
+              <Ionicons name="log-out-outline" size={20} color={COLORS.red} />
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* TABS */}
-        <View style={styles.tabsRow}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsRow}>
           {TABS.map(tab => (
             <TouchableOpacity 
               key={tab} 
@@ -365,12 +390,12 @@ export default function GerantSettingsScreen({ navigation }: any) {
               <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>{tab}</Text>
             </TouchableOpacity>
           ))}
-        </View>
+        </ScrollView>
 
         {/* CONTENU PRINCIPAL */}
         {activeTab === 'Produits et tarifs' && (
-          <View style={styles.mainRow}>
-            <View style={[styles.card, { flex: 1 }]}>
+          <View style={[styles.mainRow, isMobile && styles.mainRowMobile]}>
+            <View style={[styles.card, { flex: 1 }, isMobile && styles.cardMobile]}>
               <View style={styles.cardHeader}>
                 <Text style={styles.cardTitle}>Catalogue produits</Text>
                 <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddProductModal(true)}>
@@ -379,30 +404,50 @@ export default function GerantSettingsScreen({ navigation }: any) {
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.tableHeader}>
-                <Text style={[styles.th, { flex: 2, textAlign: 'left' }]}>PRODUIT</Text>
-                <Text style={styles.th}>PRIX ACHAT</Text>
-                <Text style={styles.th}>PRIX VENTE</Text>
-                <Text style={styles.th}>MARGE</Text>
-              </View>
+              {isDesktop ? (
+                <>
+                  <View style={styles.tableHeader}>
+                    <Text style={[styles.th, { flex: 2, textAlign: 'left' }]}>PRODUIT</Text>
+                    <Text style={styles.th}>PRIX ACHAT</Text>
+                    <Text style={styles.th}>PRIX VENTE</Text>
+                    <Text style={styles.th}>MARGE</Text>
+                  </View>
 
-              {products.map((p) => (
-                <View key={p.id} style={styles.tr}>
-                  <Text style={[styles.td, { flex: 2, textAlign: 'left', fontWeight: '600' }]}>{p.name}</Text>
-                  <Text style={styles.td}>{p.purchase_price?.toLocaleString('fr-FR')} Ar</Text>
-                  <Text style={styles.td}>{p.selling_price?.toLocaleString('fr-FR')} Ar</Text>
-                  <Text style={[styles.td, { color: COLORS.green }]}>
-                    {(p.selling_price - p.purchase_price)?.toLocaleString('fr-FR')} Ar
-                  </Text>
+                  {products.map((p) => (
+                    <View key={p.id} style={styles.tr}>
+                      <Text style={[styles.td, { flex: 2, textAlign: 'left', fontWeight: '600' }]}>{p.name}</Text>
+                      <Text style={styles.td}>{p.purchase_price?.toLocaleString('fr-FR')} Ar</Text>
+                      <Text style={styles.td}>{p.selling_price?.toLocaleString('fr-FR')} Ar</Text>
+                      <Text style={[styles.td, { color: COLORS.green }]}>
+                        {(p.selling_price - p.purchase_price)?.toLocaleString('fr-FR')} Ar
+                      </Text>
+                    </View>
+                  ))}
+                </>
+              ) : (
+                <View style={styles.mobileList}>
+                  {products.map((p) => (
+                    <View key={p.id} style={styles.mobileProductCard}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.mobileProductName}>{p.name}</Text>
+                        <Text style={styles.mobileProductDetail}>
+                          Achat : {p.purchase_price?.toLocaleString('fr-FR')} Ar · Vente : {p.selling_price?.toLocaleString('fr-FR')} Ar
+                        </Text>
+                      </View>
+                      <Text style={styles.mobileProductMargin}>
+                        +{(p.selling_price - p.purchase_price)?.toLocaleString('fr-FR')} Ar
+                      </Text>
+                    </View>
+                  ))}
                 </View>
-              ))}
+              )}
             </View>
           </View>
         )}
 
         {activeTab === 'Bonus mobile money' && (
-          <View style={styles.mainRow}>
-            <View style={[styles.card, { flex: 1 }]}>
+          <View style={[styles.mainRow, isMobile && styles.mainRowMobile]}>
+            <View style={[styles.card, { flex: 1 }, isMobile && styles.cardMobile]}>
               <View style={styles.cardHeader}>
                 <Text style={styles.cardTitle}>Bonus par opérateur</Text>
                 <TouchableOpacity style={[styles.addBtn, { backgroundColor: COLORS.text }]} onPress={() => setShowBonusModal(true)}>
@@ -411,7 +456,7 @@ export default function GerantSettingsScreen({ navigation }: any) {
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.operatorRow}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.operatorRow}>
                 {['MVOLA', 'OM', 'AM'].map(op => (
                   <TouchableOpacity key={op} style={[styles.operatorBtn, selectedOperator === op && styles.operatorBtnActive]} onPress={() => setSelectedOperator(op as any)}>
                     <Text style={[styles.operatorText, selectedOperator === op && { color: COLORS.purple, fontWeight: '700' }]}>
@@ -419,9 +464,9 @@ export default function GerantSettingsScreen({ navigation }: any) {
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+              </ScrollView>
 
-              <View style={styles.operatorRow}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.operatorRow}>
                 {['depot', 'retrait', 'cash'].map(op => (
                   <TouchableOpacity key={op} style={[styles.operationBtn, selectedOperation === op && styles.operationBtnActive]} onPress={() => setSelectedOperation(op as any)}>
                     <Text style={[styles.operationText, selectedOperation === op && { color: COLORS.purple, fontWeight: '700' }]}>
@@ -429,27 +474,42 @@ export default function GerantSettingsScreen({ navigation }: any) {
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+              </ScrollView>
 
-              <View style={styles.tableHeader}>
-                <Text style={[styles.th, { flex: 1, textAlign: 'left' }]}>MINIMUM</Text>
-                <Text style={styles.th}>MAXIMUM</Text>
-                <Text style={styles.th}>BONUS</Text>
-              </View>
+              {isDesktop ? (
+                <>
+                  <View style={styles.tableHeader}>
+                    <Text style={[styles.th, { flex: 1, textAlign: 'left' }]}>MINIMUM</Text>
+                    <Text style={styles.th}>MAXIMUM</Text>
+                    <Text style={styles.th}>BONUS</Text>
+                  </View>
 
-              {filteredBonus.map((b) => (
-                <View key={b.id} style={styles.tr}>
-                  <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>{b.min_amount?.toLocaleString('fr-FR')} Ar</Text>
-                  <Text style={styles.td}>{b.max_amount?.toLocaleString('fr-FR')} Ar</Text>
-                  <Text style={styles.td}>{b.bonus_amount?.toLocaleString('fr-FR')} Ar</Text>
+                  {filteredBonus.map((b) => (
+                    <View key={b.id} style={styles.tr}>
+                      <Text style={[styles.td, { flex: 1, textAlign: 'left' }]}>{b.min_amount?.toLocaleString('fr-FR')} Ar</Text>
+                      <Text style={styles.td}>{b.max_amount?.toLocaleString('fr-FR')} Ar</Text>
+                      <Text style={styles.td}>{b.bonus_amount?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
+                  ))}
+                </>
+              ) : (
+                <View style={styles.mobileList}>
+                  {filteredBonus.map((b) => (
+                    <View key={b.id} style={styles.mobileBonusCard}>
+                      <Text style={styles.mobileBonusRange}>
+                        {b.min_amount?.toLocaleString('fr-FR')} - {b.max_amount?.toLocaleString('fr-FR')} Ar
+                      </Text>
+                      <Text style={styles.mobileBonusValue}>Bonus : {b.bonus_amount?.toLocaleString('fr-FR')} Ar</Text>
+                    </View>
+                  ))}
                 </View>
-              ))}
+              )}
             </View>
           </View>
         )}
 
         {activeTab === 'Taux de paie' && (
-          <View style={styles.card}>
+          <View style={[styles.card, isMobile && styles.cardMobile]}>
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Taux de paie</Text>
               <TouchableOpacity onPress={() => setShowPayrollModal(true)}>
@@ -473,19 +533,26 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.bg },
   body: { padding: 32, gap: 24 },
+  bodyMobile: { padding: 16, gap: 16 },
   
   header: { marginBottom: 8 },
+  headerMobile: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   title: { fontSize: 28, fontWeight: '800', color: COLORS.text },
+  titleMobile: { fontSize: 24 },
   subtitle: { fontSize: 14, color: COLORS.textMuted, marginTop: 4 },
 
-  tabsRow: { flexDirection: 'row', gap: 8 },
+  logoutBtn: { padding: 10, borderRadius: 8, backgroundColor: COLORS.redSoft },
+
+  tabsRow: { flexDirection: 'row', gap: 8, paddingRight: 16 },
   tab: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8 },
   tabActive: { backgroundColor: COLORS.purpleLight },
   tabText: { fontSize: 14, fontWeight: '600', color: COLORS.textMuted },
   tabTextActive: { color: COLORS.purple },
 
   mainRow: { flexDirection: 'row', gap: 16 },
+  mainRowMobile: { flexDirection: 'column', gap: 16 },
   card: { backgroundColor: COLORS.card, borderRadius: 12, padding: 20, borderWidth: 1, borderColor: COLORS.border },
+  cardMobile: { padding: 16, borderRadius: 12 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
   cardLink: { fontSize: 13, color: COLORS.purple, fontWeight: '600' },
@@ -508,6 +575,17 @@ const styles = StyleSheet.create({
   operationText: { fontSize: 12, color: COLORS.textMuted },
 
   payrollText: { fontSize: 14, color: COLORS.textMuted },
+
+  // Mobile cartes empilées
+  mobileList: { gap: 8 },
+  mobileProductCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F8F7F4' },
+  mobileProductName: { fontSize: 15, fontWeight: '600', color: COLORS.text },
+  mobileProductDetail: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
+  mobileProductMargin: { fontSize: 13, fontWeight: '700', color: COLORS.green },
+
+  mobileBonusCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F8F7F4' },
+  mobileBonusRange: { fontSize: 14, fontWeight: '600', color: COLORS.text },
+  mobileBonusValue: { fontSize: 13, fontWeight: '700', color: COLORS.purple },
 
   bonusRow: { flexDirection: 'row', alignItems: 'center', padding: 12, borderBottomWidth: 1, borderBottomColor: '#F8F7F4' },
   bonusRange: { fontSize: 14, fontWeight: '600', color: COLORS.text },
