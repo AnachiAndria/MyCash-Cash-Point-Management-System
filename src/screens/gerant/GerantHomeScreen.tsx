@@ -66,15 +66,33 @@ export default function GerantHomeScreen({ profile, navigation }: { profile: any
     setCurrentDate(newDate);
   }
 
-  const normalize = (s: string) => s.toLowerCase().replace('.', '');
+  const normalize = (s: string) => s
+    .toLowerCase()
+    .replace(/\./g, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
 
-  const maxRevenue = stats?.revenue_chart?.length > 0 
-    ? Math.max(...stats.revenue_chart.map((r: any) => r.revenu), 1) 
+  // 🔥 FILTRE PAR ANNÉE : on ne garde que les données de l'année sélectionnée
+  // Si l'Edge Function ne renvoie pas de champ "annee", on suppose que toutes les
+  // données de revenue_chart correspondent à l'année demandée (comportement actuel).
+  const chartData = (stats?.revenue_chart || []).filter((r: any) => {
+    if (r.annee !== undefined && r.annee !== null) {
+      return Number(r.annee) === currentYear;
+    }
+    // Si pas de champ annee, on garde tout (mais on filtrera ci-dessous par mois uniquement)
+    return true;
+  });
+
+  const maxRevenue = chartData.length > 0
+    ? Math.max(...chartData.map((r: any) => Number(r.revenu) || 0), 1)
     : 1;
 
   if (loading) {
     return <View style={styles.center}><ActivityIndicator size="large" color={COLORS.purple} /></View>;
   }
+
+  // Debug : on affiche la structure du chartData pour vérifier si "annee" existe
+  console.log("chartData (année " + currentYear + ") :", chartData);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -103,7 +121,7 @@ export default function GerantHomeScreen({ profile, navigation }: { profile: any
           </View>
         </View>
 
-        {/* SUMMARY CARDS - Toujours sur une ligne, compactes sur mobile */}
+        {/* SUMMARY CARDS */}
         <View style={[styles.summaryRow, isMobile && styles.summaryRowMobile]}>
           
           <View style={[styles.summaryCard, isMobile && styles.summaryCardMobile]}>
@@ -183,8 +201,9 @@ export default function GerantHomeScreen({ profile, navigation }: { profile: any
             
             <View style={[styles.chartArea, isMobile && styles.chartAreaMobile]}>
               {MONTHS.map((m, index) => {
-                const monthData = stats?.revenue_chart?.find((r: any) => normalize(r.mois) === normalize(m));
-                const revenue = monthData?.revenu || 0;
+                // 🔥 On cherche uniquement dans chartData (filtré par année)
+                const monthData = chartData.find((r: any) => normalize(r.mois) === normalize(m));
+                const revenue = Number(monthData?.revenu) || 0;
                 const pct = (revenue / maxRevenue) * 100;
                 const isActive = index === currentMonth - 1;
                 const isHovered = hoveredMonth === m;
@@ -316,15 +335,14 @@ export default function GerantHomeScreen({ profile, navigation }: { profile: any
   );
 }
 
+// ... (styles inchangés)
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.bg },
   
-  // Body
   body: { padding: 32, gap: 24 },
   bodyMobile: { padding: 16, gap: 16 },
 
-  // Header
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
   headerMobile: { flexDirection: 'column', gap: 12 },
   title: { fontSize: 28, fontWeight: '800', color: COLORS.text },
@@ -338,12 +356,9 @@ const styles = StyleSheet.create({
   monthDisplay: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
   monthText: { fontSize: 14, fontWeight: '600', color: COLORS.text, textTransform: 'capitalize' },
 
-  // Summary cards
   summaryRow: { flexDirection: 'row', gap: 16 },
-  // Sur mobile, on garde une seule ligne (row) avec un petit gap
   summaryRowMobile: { flexDirection: 'row', gap: 8 }, 
   summaryCard: { flex: 1, backgroundColor: COLORS.card, borderRadius: 12, padding: 20, borderWidth: 1, borderColor: COLORS.border },
-  // Sur mobile, padding réduit pour que les 3 cartes tiennent
   summaryCardMobile: { padding: 10, borderRadius: 10 },
   summaryHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   summaryLabel: { fontSize: 14, color: COLORS.textMuted, fontWeight: '500' },
@@ -353,7 +368,6 @@ const styles = StyleSheet.create({
   summarySub: { fontSize: 12, color: COLORS.textMuted, marginTop: 4 },
   summarySubMobile: { fontSize: 9, marginTop: 2 },
 
-  // Chart row
   chartRow: { flexDirection: 'row', gap: 16 },
   chartRowMobile: { flexDirection: 'column', gap: 16 },
   card: { backgroundColor: COLORS.card, borderRadius: 12, padding: 20, borderWidth: 1, borderColor: COLORS.border },
@@ -373,11 +387,9 @@ const styles = StyleSheet.create({
   bar: { width: '70%', borderRadius: 4, minHeight: 20 },
   barLabel: { fontSize: 10, color: COLORS.textMuted, marginTop: 8 },
 
-  // Tooltip
   tooltip: { position: 'absolute', top: -30, backgroundColor: COLORS.text, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 6, zIndex: 10 },
   tooltipText: { color: '#FFFFFF', fontSize: 11, fontWeight: '600' },
 
-  // Versements
   versementInfo: { fontSize: 12, color: COLORS.textMuted, marginBottom: 16 },
   progressBlock: { marginBottom: 16 },
   progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
@@ -388,7 +400,6 @@ const styles = StyleSheet.create({
   progressBarFill: { height: 8, backgroundColor: COLORS.purple, borderRadius: 4 },
   progressAgent: { fontSize: 11, color: COLORS.textMuted, marginTop: 4 },
 
-  // Tableaux
   tableHeader: { flexDirection: 'row', backgroundColor: '#F8F7F4', padding: 8, borderRadius: 6, marginBottom: 4 },
   th: { flex: 1, fontSize: 10, fontWeight: '700', color: COLORS.textMuted, textAlign: 'right', textTransform: 'uppercase' },
   tr: { flexDirection: 'row', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F8F7F4' },

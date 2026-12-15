@@ -1,6 +1,6 @@
 // src/screens/gerant/GerantPayrollScreen.tsx
-import React, { useState, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, useWindowDimensions, Alert } from 'react-native';
+import React, { useState, useCallback, useEffect } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, useWindowDimensions, Alert, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +22,8 @@ const COLORS = {
   border: '#E5E5EA',
 };
 
+const PAGE_SIZE = 10;
+
 export default function GerantPayrollScreen({ navigation }: any) {
   const { width } = useWindowDimensions();
   const isDesktop = width > 768;
@@ -31,6 +33,8 @@ export default function GerantPayrollScreen({ navigation }: any) {
   const [agents, setAgents] = useState<any[]>([]);
   const [selectedAgent, setSelectedAgent] = useState<any>(null);
   const [selectedPayroll, setSelectedPayroll] = useState<any>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
 
   const [currentDate, setCurrentDate] = useState(new Date());
   const currentMonth = currentDate.getMonth() + 1;
@@ -91,6 +95,56 @@ export default function GerantPayrollScreen({ navigation }: any) {
     }
     setLoading(false);
   }
+
+  // Filtre recherche
+  const filteredAgents = agents.filter(a => {
+    if (searchQuery.trim() === '') return true;
+    const q = searchQuery.toLowerCase().trim();
+    return (
+      a.full_name?.toLowerCase().includes(q) ||
+      a.cash_point?.toLowerCase().includes(q)
+    );
+  });
+
+  // Pagination
+  const totalPages = Math.max(1, Math.ceil(filteredAgents.length / PAGE_SIZE));
+  const startIndex = (currentPage - 1) * PAGE_SIZE;
+  const paginatedAgents = filteredAgents.slice(startIndex, startIndex + PAGE_SIZE);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, currentMonth, currentYear]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [totalPages]);
+
+  const renderPagination = () => {
+    if (filteredAgents.length <= PAGE_SIZE) return null;
+    return (
+      <View style={styles.pagination}>
+        <TouchableOpacity
+          style={[styles.pageBtn, currentPage === 1 && styles.pageBtnDisabled]}
+          onPress={() => setCurrentPage(p => Math.max(1, p - 1))}
+          disabled={currentPage === 1}
+        >
+          <Ionicons name="chevron-back" size={16} color={currentPage === 1 ? COLORS.textMuted : COLORS.text} />
+        </TouchableOpacity>
+
+        <Text style={styles.pageInfo}>
+          Page {currentPage} / {totalPages}
+        </Text>
+
+        <TouchableOpacity
+          style={[styles.pageBtn, currentPage === totalPages && styles.pageBtnDisabled]}
+          onPress={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+          disabled={currentPage === totalPages}
+        >
+          <Ionicons name="chevron-forward" size={16} color={currentPage === totalPages ? COLORS.textMuted : COLORS.text} />
+        </TouchableOpacity>
+      </View>
+    );
+  };
 
   async function generatePDF() {
     if (!selectedAgent || !selectedPayroll) return;
@@ -169,7 +223,6 @@ export default function GerantPayrollScreen({ navigation }: any) {
           };
         }
       } else {
-        // ✅ SOLUTION : générer avec base64:true pour obtenir le contenu
         const { uri, base64 } = await Print.printToFileAsync({ html, base64: true });
 
         if (!base64) {
@@ -177,8 +230,6 @@ export default function GerantPayrollScreen({ navigation }: any) {
           return;
         }
 
-        // Écrire le base64 dans un nouveau fichier dans documentDirectory
-        // (accessible par expo-sharing)
         const fileName = `fiche_paie_${selectedAgent.full_name.replace(/\s/g, '_')}.pdf`;
         const newUri = FileSystem.documentDirectory + fileName;
 
@@ -186,7 +237,6 @@ export default function GerantPayrollScreen({ navigation }: any) {
           encoding: FileSystem.EncodingType.Base64,
         });
 
-        // Partager le nouveau fichier
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(newUri, {
             mimeType: 'application/pdf',
@@ -238,6 +288,23 @@ export default function GerantPayrollScreen({ navigation }: any) {
           </View>
         </View>
 
+        {/* BARRE DE RECHERCHE */}
+        <View style={[styles.searchContainer, isMobile && styles.searchContainerMobile]}>
+          <Ionicons name="search" size={16} color={COLORS.textMuted} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Rechercher un agent ou un cash point..."
+            placeholderTextColor={COLORS.textMuted}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          {searchQuery !== '' && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Ionicons name="close-circle" size={16} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
+
         {/* CONTENU PRINCIPAL */}
         <View style={[styles.mainRow, isMobile && styles.mainRowMobile]}>
           
@@ -245,7 +312,7 @@ export default function GerantPayrollScreen({ navigation }: any) {
           <View style={[styles.card, isDesktop && { flex: 1 }, isMobile && styles.cardMobile]}>
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Paie par agent</Text>
-              <Text style={styles.cardLink}>{agents.length} agent(s)</Text>
+              <Text style={styles.cardLink}>{filteredAgents.length} agent(s)</Text>
             </View>
 
             {/* Version Desktop : Tableau */}
@@ -258,48 +325,66 @@ export default function GerantPayrollScreen({ navigation }: any) {
                   <Text style={styles.th}>NET À PAYER</Text>
                 </View>
 
-                {agents.map((agent) => (
-                  <TouchableOpacity 
-                    key={agent.id} 
-                    style={[styles.tr, selectedAgent?.id === agent.id && styles.trSelected]}
-                    onPress={() => {
-                      setSelectedAgent(agent);
-                      setSelectedPayroll(agent.payroll);
-                    }}
-                  >
-                    <Text style={[styles.td, { flex: 2, textAlign: 'left', fontWeight: '600' }]}>{agent.full_name}</Text>
-                    <Text style={styles.td}>{agent.days_worked}</Text>
-                    <Text style={[styles.td, { color: COLORS.red }]}>-{agent.total_retenue?.toLocaleString('fr-FR')} Ar</Text>
-                    <Text style={[styles.td, { color: COLORS.purple, fontWeight: '700' }]}>{agent.net_a_payer?.toLocaleString('fr-FR')} Ar</Text>
-                  </TouchableOpacity>
-                ))}
+                {filteredAgents.length === 0 ? (
+                  <Text style={styles.emptyText}>Aucun agent trouvé.</Text>
+                ) : (
+                  paginatedAgents.map((agent) => (
+                    <TouchableOpacity 
+                      key={agent.id} 
+                      style={[styles.tr, selectedAgent?.id === agent.id && styles.trSelected]}
+                      onPress={() => {
+                        setSelectedAgent(agent);
+                        setSelectedPayroll(agent.payroll);
+                      }}
+                    >
+                      <View style={{ flex: 2 }}>
+                        <Text style={[styles.td, { textAlign: 'left', fontWeight: '600' }]}>{agent.full_name}</Text>
+                        {agent.cash_point && (
+                          <Text style={{ fontSize: 11, color: COLORS.textMuted }}>{agent.cash_point}</Text>
+                        )}
+                      </View>
+                      <Text style={styles.td}>{agent.days_worked}</Text>
+                      <Text style={[styles.td, { color: COLORS.red }]}>-{agent.total_retenue?.toLocaleString('fr-FR')} Ar</Text>
+                      <Text style={[styles.td, { color: COLORS.purple, fontWeight: '700' }]}>{agent.net_a_payer?.toLocaleString('fr-FR')} Ar</Text>
+                    </TouchableOpacity>
+                  ))
+                )}
+
+                {/* Pagination Desktop */}
+                {renderPagination()}
               </>
             )}
 
             {/* Version Mobile : Cartes empilées */}
             {isMobile && (
               <View style={styles.mobileList}>
-                {agents.map((agent) => (
-                  <TouchableOpacity 
-                    key={agent.id} 
-                    style={[styles.mobileAgentCard, selectedAgent?.id === agent.id && styles.mobileAgentCardSelected]}
-                    onPress={() => {
-                      setSelectedAgent(agent);
-                      setSelectedPayroll(agent.payroll);
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.mobileAgentName}>{agent.full_name}</Text>
-                      <Text style={styles.mobileAgentDetail}>
-                        {agent.days_worked} jours · Retenues: <Text style={{ color: COLORS.red }}>-{agent.total_retenue?.toLocaleString('fr-FR')} Ar</Text>
-                      </Text>
-                    </View>
-                    <View style={styles.mobileAgentRight}>
-                      <Text style={styles.mobileAgentNet}>{agent.net_a_payer?.toLocaleString('fr-FR')} Ar</Text>
-                      <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
-                    </View>
-                  </TouchableOpacity>
-                ))}
+                {filteredAgents.length === 0 ? (
+                  <Text style={styles.emptyText}>Aucun agent trouvé.</Text>
+                ) : (
+                  paginatedAgents.map((agent) => (
+                    <TouchableOpacity 
+                      key={agent.id} 
+                      style={[styles.mobileAgentCard, selectedAgent?.id === agent.id && styles.mobileAgentCardSelected]}
+                      onPress={() => {
+                        setSelectedAgent(agent);
+                        setSelectedPayroll(agent.payroll);
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.mobileAgentName}>{agent.full_name}</Text>
+                        <Text style={styles.mobileAgentDetail}>
+                          {agent.cash_point ? agent.cash_point + ' · ' : ''}{agent.days_worked} jours · Retenues: <Text style={{ color: COLORS.red }}>-{agent.total_retenue?.toLocaleString('fr-FR')} Ar</Text>
+                        </Text>
+                      </View>
+                      <View style={styles.mobileAgentRight}>
+                        <Text style={styles.mobileAgentNet}>{agent.net_a_payer?.toLocaleString('fr-FR')} Ar</Text>
+                        <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+                      </View>
+                    </TouchableOpacity>
+                  ))
+                )}
+                {/* Pagination Mobile */}
+                {renderPagination()}
               </View>
             )}
           </View>
@@ -435,6 +520,27 @@ const styles = StyleSheet.create({
   monthDisplay: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
   monthText: { fontSize: 14, fontWeight: '600', color: COLORS.text, textTransform: 'capitalize' },
 
+  // Barre de recherche
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.card,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingVertical: 2,
+    paddingHorizontal: 12,
+    minWidth: 320,
+  },
+  searchContainerMobile: { minWidth: 0, width: '100%' },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: COLORS.text,
+    paddingVertical: 8,
+  },
+
   mainRow: { flexDirection: 'row', gap: 16 },
   mainRowMobile: { flexDirection: 'column', gap: 16 },
   
@@ -477,4 +583,33 @@ const styles = StyleSheet.create({
   pdfBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
 
   emptyText: { textAlign: 'center', color: COLORS.textMuted, padding: 40 },
+
+  // Pagination
+  pagination: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    marginTop: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  pageBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: COLORS.purpleLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageBtnDisabled: {
+    backgroundColor: COLORS.border,
+    opacity: 0.5,
+  },
+  pageInfo: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.text,
+  },
 });

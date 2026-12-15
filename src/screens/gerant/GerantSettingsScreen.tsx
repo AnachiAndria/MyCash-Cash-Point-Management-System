@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
-import ConfirmModal from '../../components/ConfirmModal'; // <-- AJOUT
+import ConfirmModal from '../../components/ConfirmModal';
 
 const COLORS = {
   bg: '#F8F7F4',
@@ -22,6 +22,7 @@ const COLORS = {
 };
 
 const TABS = ['Produits et tarifs', 'Bonus mobile money', 'Taux de paie'];
+const PRODUCTS_PAGE_SIZE = 10;
 
 export default function GerantSettingsScreen({ navigation }: any) {
   const { width } = useWindowDimensions();
@@ -35,6 +36,9 @@ export default function GerantSettingsScreen({ navigation }: any) {
   const [payrollSettings, setPayrollSettings] = useState<any>(null);
   const [selectedOperator, setSelectedOperator] = useState<'MVOLA' | 'OM' | 'AM'>('MVOLA');
   const [selectedOperation, setSelectedOperation] = useState<'depot' | 'retrait' | 'cash'>('depot');
+
+  // Pagination produits
+  const [productsPage, setProductsPage] = useState(1);
 
   // Modales
   const [showAddProductModal, setShowAddProductModal] = useState(false);
@@ -76,6 +80,19 @@ export default function GerantSettingsScreen({ navigation }: any) {
 
     setLoading(false);
   }
+
+  // Pagination des produits
+  const totalProductPages = Math.max(1, Math.ceil(products.length / PRODUCTS_PAGE_SIZE));
+  const startProductIndex = (productsPage - 1) * PRODUCTS_PAGE_SIZE;
+  const paginatedProducts = products.slice(startProductIndex, startProductIndex + PRODUCTS_PAGE_SIZE);
+
+  useEffect(() => {
+    if (productsPage > totalProductPages) setProductsPage(totalProductPages);
+  }, [totalProductPages]);
+
+  useEffect(() => {
+    setProductsPage(1);
+  }, [activeTab]);
 
   async function handleAddProduct() {
     const missingFields = [];
@@ -196,6 +213,33 @@ export default function GerantSettingsScreen({ navigation }: any) {
   };
 
   const filteredBonus = bonusScales.filter(b => b.operator === selectedOperator && b.operation_type === selectedOperation);
+
+  const renderProductsPagination = () => {
+    if (products.length <= PRODUCTS_PAGE_SIZE) return null;
+    return (
+      <View style={styles.pagination}>
+        <TouchableOpacity
+          style={[styles.pageBtn, productsPage === 1 && styles.pageBtnDisabled]}
+          onPress={() => setProductsPage(p => Math.max(1, p - 1))}
+          disabled={productsPage === 1}
+        >
+          <Ionicons name="chevron-back" size={16} color={productsPage === 1 ? COLORS.textMuted : COLORS.text} />
+        </TouchableOpacity>
+
+        <Text style={styles.pageInfo}>
+          Page {productsPage} / {totalProductPages}
+        </Text>
+
+        <TouchableOpacity
+          style={[styles.pageBtn, productsPage === totalProductPages && styles.pageBtnDisabled]}
+          onPress={() => setProductsPage(p => Math.min(totalProductPages, p + 1))}
+          disabled={productsPage === totalProductPages}
+        >
+          <Ionicons name="chevron-forward" size={16} color={productsPage === totalProductPages ? COLORS.textMuted : COLORS.text} />
+        </TouchableOpacity>
+      </View>
+    );
+  };
 
   if (loading) {
     return <View style={styles.center}><ActivityIndicator size="large" color={COLORS.purple} /></View>;
@@ -371,10 +415,11 @@ export default function GerantSettingsScreen({ navigation }: any) {
             <Text style={styles.subtitle}>Gérez les tarifs, les bonus opérateurs et les taux de paie.</Text>
           </View>
           
-          {/* BOUTON DE DÉCONNEXION (Mobile uniquement) */}
+          {/* BOUTON DE DÉCONNEXION (Mobile uniquement) - texte + icône */}
           {isMobile && (
             <TouchableOpacity style={styles.logoutBtn} onPress={() => setLogoutModalVisible(true)}>
-              <Ionicons name="log-out-outline" size={20} color={COLORS.red} />
+              <Ionicons name="log-out-outline" size={16} color={COLORS.red} />
+              <Text style={styles.logoutBtnText}>Se déconnecter</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -413,7 +458,7 @@ export default function GerantSettingsScreen({ navigation }: any) {
                     <Text style={styles.th}>MARGE</Text>
                   </View>
 
-                  {products.map((p) => (
+                  {paginatedProducts.map((p) => (
                     <View key={p.id} style={styles.tr}>
                       <Text style={[styles.td, { flex: 2, textAlign: 'left', fontWeight: '600' }]}>{p.name}</Text>
                       <Text style={styles.td}>{p.purchase_price?.toLocaleString('fr-FR')} Ar</Text>
@@ -423,23 +468,31 @@ export default function GerantSettingsScreen({ navigation }: any) {
                       </Text>
                     </View>
                   ))}
+
+                  {/* Pagination Desktop */}
+                  {renderProductsPagination()}
                 </>
               ) : (
-                <View style={styles.mobileList}>
-                  {products.map((p) => (
-                    <View key={p.id} style={styles.mobileProductCard}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.mobileProductName}>{p.name}</Text>
-                        <Text style={styles.mobileProductDetail}>
-                          Achat : {p.purchase_price?.toLocaleString('fr-FR')} Ar · Vente : {p.selling_price?.toLocaleString('fr-FR')} Ar
+                <>
+                  <View style={styles.mobileList}>
+                    {paginatedProducts.map((p) => (
+                      <View key={p.id} style={styles.mobileProductCard}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.mobileProductName}>{p.name}</Text>
+                          <Text style={styles.mobileProductDetail}>
+                            Achat : {p.purchase_price?.toLocaleString('fr-FR')} Ar · Vente : {p.selling_price?.toLocaleString('fr-FR')} Ar
+                          </Text>
+                        </View>
+                        <Text style={styles.mobileProductMargin}>
+                          +{(p.selling_price - p.purchase_price)?.toLocaleString('fr-FR')} Ar
                         </Text>
                       </View>
-                      <Text style={styles.mobileProductMargin}>
-                        +{(p.selling_price - p.purchase_price)?.toLocaleString('fr-FR')} Ar
-                      </Text>
-                    </View>
-                  ))}
-                </View>
+                    ))}
+                  </View>
+
+                  {/* Pagination Mobile */}
+                  {renderProductsPagination()}
+                </>
               )}
             </View>
           </View>
@@ -536,12 +589,27 @@ const styles = StyleSheet.create({
   bodyMobile: { padding: 16, gap: 16 },
   
   header: { marginBottom: 8 },
-  headerMobile: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  headerMobile: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
   title: { fontSize: 28, fontWeight: '800', color: COLORS.text },
-  titleMobile: { fontSize: 24 },
+  titleMobile: { fontSize: 22 },
   subtitle: { fontSize: 14, color: COLORS.textMuted, marginTop: 4 },
 
-  logoutBtn: { padding: 10, borderRadius: 8, backgroundColor: COLORS.redSoft },
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: COLORS.redSoft,
+    borderWidth: 1,
+    borderColor: COLORS.red + '33',
+  },
+  logoutBtnText: {
+    color: COLORS.red,
+    fontSize: 12,
+    fontWeight: '700',
+  },
 
   tabsRow: { flexDirection: 'row', gap: 8, paddingRight: 16 },
   tab: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8 },
@@ -601,4 +669,33 @@ const styles = StyleSheet.create({
   modalBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
   label: { fontSize: 13, fontWeight: '600', color: COLORS.text, marginBottom: 4, width: '100%', marginTop: 10 },
   input: { backgroundColor: '#F8F7F4', borderWidth: 1, borderColor: COLORS.border, borderRadius: 8, padding: 12, fontSize: 14, color: COLORS.text, width: '100%' },
+
+  // Pagination
+  pagination: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    marginTop: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  pageBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: COLORS.purpleLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageBtnDisabled: {
+    backgroundColor: COLORS.border,
+    opacity: 0.5,
+  },
+  pageInfo: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.text,
+  },
 });
