@@ -49,7 +49,8 @@ export default function AgentHomeScreen({ onNewReport, onNewVersement, profile }
       .limit(50);
 
     if (reports && reports.length > 0) {
-      setReportHistory(reports.slice(0, 5));
+      // On n'affiche que les 3 derniers rapports dans le Dashboard
+      setReportHistory(reports.slice(0, 3));
 
       const todayReports = reports.filter(r => r.date === today);
       const total = todayReports.reduce((sum, r) => sum + (r.theoretical_cash || 0), 0);

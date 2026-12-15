@@ -1,7 +1,8 @@
 // src/screens/agent/AgentReportScreen.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, ActivityIndicator, Modal, useWindowDimensions } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { colors, radius } from '../../theme';
 import { supabase } from '../../../lib/supabase';
 
@@ -54,12 +55,27 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
   const [modalType, setModalType] = useState<'success' | 'error'>('success');
   const [modalMessage, setModalMessage] = useState('');
 
-  useEffect(() => {
-    fetchProducts();
-  }, []);
+  // Vérification rapport déjà envoyé aujourd'hui
+  const [alreadySubmitted, setAlreadySubmitted] = useState(false);
+  const [todayReport, setTodayReport] = useState<any>(null);
+
+  // Recharge à chaque focus de l'écran (après navigation, actualisation, reconnexion)
+  useFocusEffect(
+    useCallback(() => {
+      loadScreen();
+    }, [profile?.id])
+  );
+
+  async function loadScreen() {
+    setLoading(true);
+    try {
+      await Promise.all([fetchProducts(), checkTodayReport()]);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function fetchProducts() {
-    setLoading(true);
     const { data } = await supabase.from('products').select('*');
     if (data) {
       setDbProducts(data);
@@ -69,7 +85,25 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
       });
       setProductsForm(initialForm);
     }
-    setLoading(false);
+  }
+
+  async function checkTodayReport() {
+    if (!profile?.id) return;
+    const today = new Date().toISOString().split('T')[0];
+    const { data } = await supabase
+      .from('reports')
+      .select('id, date, status, cash_variance')
+      .eq('agent_id', profile.id)
+      .eq('date', today)
+      .maybeSingle();
+
+    if (data) {
+      setAlreadySubmitted(true);
+      setTodayReport(data);
+    } else {
+      setAlreadySubmitted(false);
+      setTodayReport(null);
+    }
   }
 
   const totalEspeces = Object.entries(billets).reduce((total, [coupure, quantite]) => {
@@ -103,6 +137,12 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
       if (retrait) mobileMoneyPayload.push({ operator, operation_type: 'retrait', amount: Number(retrait) });
     });
 
+    const cashBreakdown: Record<string, number> = {};
+    Object.entries(billets).forEach(([coupure, qty]) => {
+      const n = Number(qty) || 0;
+      if (n > 0) cashBreakdown[coupure] = n;
+    });
+
     const payload = {
       agent_id: profile.id,
       date: new Date().toISOString().split('T')[0],
@@ -111,6 +151,7 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
       counted_cash: totalEspeces,
       transfer_cash_1: totalEspeces,
       transfer_cash_2: 0,
+      cash_breakdown: cashBreakdown,
     };
 
     const { data, error } = await supabase.functions.invoke('calculate-report', { body: payload });
@@ -119,7 +160,13 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
 
     if (error) {
       const errorBody = error.name === 'FunctionsHttpError' ? await error.context?.json?.() : null;
-      showFeedback('error', errorBody?.error || error.message);
+      const message = errorBody?.error || error.message;
+      if (message.includes('déjà été envoyé') || message.includes('duplicate')) {
+        setAlreadySubmitted(true);
+        showFeedback('error', 'Un rapport a déjà été envoyé aujourd\'hui.');
+      } else {
+        showFeedback('error', message);
+      }
     } else if (data?.error) {
       showFeedback('error', data.error);
     } else {
@@ -127,6 +174,7 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
       setBillets({ 20000: '', 10000: '', 5000: '', 2000: '', 1000: '', 500: '', 200: '', 100: '' });
       setProductsForm(Object.fromEntries(Object.keys(productsForm).map(k => [k, { product_id: Number(k), initial_stock: '', added_quantity: '', returned_quantity: '' }])));
       setMmData({ OM: { depot: '', retrait: '' }, MVOLA: { depot: '', retrait: '' }, AM: { depot: '', retrait: '' } });
+      setAlreadySubmitted(true);
     }
   };
 
@@ -139,6 +187,39 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
 
   if (loading) {
     return <View style={styles.center}><ActivityIndicator size="large" color={colors.jade} /></View>;
+  }
+
+  // 🔒 ÉCRAN BLOQUANT : rapport déjà envoyé aujourd'hui
+  if (alreadySubmitted) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={[styles.center, { padding: 24 }]}>
+          <Feather name="check-circle" size={56} color={colors.jade} />
+          <Text style={[styles.pageTitle, { marginTop: 16, textAlign: 'center' }]}>
+            Rapport déjà envoyé aujourd'hui
+          </Text>
+          <Text style={[styles.pageSub, { textAlign: 'center', marginBottom: 24, fontSize: 14 }]}>
+            Vous avez déjà transmis votre rapport pour le {new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}.
+            {'\n'}Vous pourrez en envoyer un nouveau demain.
+          </Text>
+          {todayReport && (
+            <View style={{ backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, marginBottom: 24, width: '100%', maxWidth: 400, borderWidth: 1, borderColor: colors.border }}>
+              <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 4 }}>Statut du rapport</Text>
+              <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textDark, textTransform: 'capitalize' }}>
+                {todayReport.status === 'valide' ? 'Validé' : todayReport.status === 'ecart' ? 'Écart signalé' : 'En attente de validation'}
+              </Text>
+            </View>
+          )}
+          <TouchableOpacity
+            style={[styles.submitBtn, { paddingHorizontal: 24 }]}
+            onPress={() => navigation?.navigate('Accueil')}
+          >
+            <Feather name="home" size={16} color={colors.textOnDark} />
+            <Text style={styles.submitBtnText}>Retour à l'accueil</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -196,14 +277,11 @@ export default function AgentReportScreen({ profile, navigation }: { profile: an
               </View>
               {dbProducts.map((p) => (
                 <View key={p.id} style={[styles.fieldRow, isMobile && styles.fieldRowMobile]}>
-                  {/* Colonne Produit */}
                   <View style={[styles.fieldCol, isMobile && { flex: undefined }]}>
                     <Text style={styles.fieldLabel}>Produit</Text>
                     <View style={styles.readonlyBox}><Text style={styles.readonlyText}>{p.name}</Text></View>
                   </View>
 
-                  {/* Sur Mobile, on regroupe les 3 inputs dans une ligne.
-                      Sur Desktop, ils restent 3 fieldCol séparés. */}
                   {isMobile ? (
                     <View style={{ flexDirection: 'row', gap: 8 }}>
                       <View style={{ flex: 1 }}>

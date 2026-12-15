@@ -12,42 +12,53 @@ Deno.serve(async (req) => {
     console.log("=== DONNÉES REÇUES ===");
     console.log("Payload:", JSON.stringify(body));
 
-    const { agent_id, date, products, mobile_money, counted_cash, transfer_cash_1, transfer_cash_2 } = body;
+    const { agent_id, date, products, mobile_money, counted_cash, transfer_cash_1, transfer_cash_2, cash_breakdown } = body;
 
-    // MÉTHODE OFFICIELLE SUPABASE POUR LES NOUVELLES CLÉS
     const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       secretKeys['default'] ?? ''
     );
 
-    // TEST : Lire les produits
+    // 0. Vérifier qu'aucun rapport n'existe déjà pour aujourd'hui
+    const { data: existingReport } = await supabaseAdmin
+      .from('reports')
+      .select('id')
+      .eq('agent_id', agent_id)
+      .eq('date', date)
+      .maybeSingle();
+
+    if (existingReport) {
+      return new Response(
+        JSON.stringify({ error: 'Un rapport a déjà été envoyé pour cette date.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 409 }
+      );
+    }
+
     if (products && products.length > 0) {
       const productIds = products.map((p: any) => Number(p.product_id));
-      console.log("IDs produits:", productIds);
-
       const { data: dbProducts, error: prodError } = await supabaseAdmin
         .from('products')
         .select('*')
         .in('id', productIds);
 
-      if (prodError) {
-        console.log("ERREUR LECTURE PRODUITS:", JSON.stringify(prodError));
-        throw new Error(`Erreur lecture produits: ${prodError.message}`);
-      }
-      
-      console.log("PRODUITS TROUVÉS:", JSON.stringify(dbProducts));
-
+      if (prodError) throw new Error(`Erreur lecture produits: ${prodError.message}`);
       if (!dbProducts || dbProducts.length === 0) {
-        throw new Error(`Aucun produit trouvé pour les IDs: ${productIds}. La clé utilisée ne peut pas voir les données.`);
+        throw new Error(`Aucun produit trouvé pour les IDs: ${productIds}.`);
       }
     }
 
-    // 1. Créer le rapport
+    // 1. Créer le rapport (avec cash_breakdown)
     const { data: report, error: reportError } = await supabaseAdmin
       .from('reports')
       .insert({
-        agent_id, date, counted_cash, transfer_cash_1, transfer_cash_2, status: 'en_attente'
+        agent_id,
+        date,
+        counted_cash,
+        transfer_cash_1,
+        transfer_cash_2,
+        status: 'en_attente',
+        cash_breakdown: cash_breakdown || {}
       })
       .select()
       .single();
@@ -60,7 +71,7 @@ Deno.serve(async (req) => {
     let totalProductsSold = 0;
     let totalMobileMoneyBonus = 0;
 
-    // 2. Traiter les produits
+    // 2. Produits
     if (products && products.length > 0) {
       const productIds = products.map((p: any) => Number(p.product_id));
       const { data: dbProducts } = await supabaseAdmin
@@ -74,7 +85,7 @@ Deno.serve(async (req) => {
 
         const soldQty = (Number(p.initial_stock) + Number(p.added_quantity)) - Number(p.returned_quantity);
         const revenue = (dbProd.selling_price - dbProd.purchase_price) * soldQty;
-        
+
         totalProductsRevenue += revenue;
         totalProductsSold += soldQty;
         theoreticalCash += dbProd.selling_price * soldQty;
@@ -106,7 +117,7 @@ Deno.serve(async (req) => {
         if (op.operation_type === 'cash') {
           bonus = op.amount * (op.operator === 'OM' ? 0.0425 : 0.05);
         } else {
-          const scale = scales?.find((s: any) => 
+          const scale = scales?.find((s: any) =>
             s.operator === op.operator && s.operation_type === op.operation_type &&
             op.amount >= s.min_amount && op.amount <= s.max_amount
           );
@@ -121,7 +132,7 @@ Deno.serve(async (req) => {
       await supabaseAdmin.from('mobile_money_ops').insert(mmOps);
     }
 
-    // 4. Mettre à jour le rapport
+    // 4. Mise à jour
     const cashVariance = theoreticalCash - counted_cash;
 
     await supabaseAdmin
@@ -136,7 +147,7 @@ Deno.serve(async (req) => {
       .eq('id', report.id);
 
     return new Response(
-      JSON.stringify({ 
+      JSON.stringify({
         success: true, report_id: report.id, cash_variance: cashVariance,
         products_revenue: totalProductsRevenue, mm_bonus: totalMobileMoneyBonus
       }),

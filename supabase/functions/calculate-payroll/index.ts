@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
 
     if (!settings) throw new Error('Paramètres de paie non configurés.');
 
-    // 2. Récupérer les rapports de l'agent pour le mois
+    // 2. Récupérer les rapports de l'agent pour le mois — UNIQUEMENT VALIDÉS
     const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
     const endDate = `${year}-${String(month).padStart(2, '0')}-31`;
 
@@ -32,6 +32,7 @@ Deno.serve(async (req) => {
       .from('reports')
       .select('*')
       .eq('agent_id', agent_id)
+      .eq('status', 'valide')   // <-- AJOUT : on ne compte que les rapports validés
       .gte('date', startDate)
       .lte('date', endDate);
 
@@ -49,9 +50,9 @@ Deno.serve(async (req) => {
     // 4. Calculs
     const totalMeal = settings.daily_meal * daysWorked;
     const totalSalary = settings.daily_salary * daysWorked;
-    const prime = settings.prime_per_unit * daysWorked; // Simplifié : 1 unité par jour travaillé
+    const prime = settings.prime_per_unit * daysWorked;
     const totalGains = totalMeal + totalSalary + prime;
-    const totalRetenue = Math.abs(negativeVariance); // Retenue = somme des écarts négatifs
+    const totalRetenue = Math.abs(negativeVariance);
     const netAPayer = totalGains - totalRetenue;
 
     // 5. Retourner le résultat

@@ -1,5 +1,5 @@
 // src/screens/gerant/GerantTeamScreen.tsx
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -20,6 +20,8 @@ const COLORS = {
   border: '#E5E5EA',
 };
 
+const PAGE_SIZE = 10;
+
 interface Agent {
   id: string;
   full_name: string;
@@ -37,6 +39,10 @@ export default function GerantTeamScreen({ navigation }: any) {
   const [selectedAgent, setSelectedAgent] = useState<Agent | null>(null);
   const [filterCashPoint, setFilterCashPoint] = useState('tous');
   const [filterStatus, setFilterStatus] = useState('tous');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Modales
   const [showAddModal, setShowAddModal] = useState(false);
@@ -117,8 +123,30 @@ export default function GerantTeamScreen({ navigation }: any) {
     if (filterCashPoint !== 'tous' && a.cash_point !== filterCashPoint) return false;
     if (filterStatus === 'actif' && !a.is_active) return false;
     if (filterStatus === 'desactive' && a.is_active) return false;
+    // Recherche par nom ou cash point
+    if (searchQuery.trim() !== '') {
+      const q = searchQuery.toLowerCase().trim();
+      const matchName = a.full_name?.toLowerCase().includes(q);
+      const matchCp = a.cash_point?.toLowerCase().includes(q);
+      if (!matchName && !matchCp) return false;
+    }
     return true;
   });
+
+  // Pagination
+  const totalPages = Math.max(1, Math.ceil(filteredAgents.length / PAGE_SIZE));
+  const startIndex = (currentPage - 1) * PAGE_SIZE;
+  const paginatedAgents = filteredAgents.slice(startIndex, startIndex + PAGE_SIZE);
+
+  // Reset page quand filtre/recherche change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterCashPoint, filterStatus, searchQuery]);
+
+  // Sécurité : si la page dépasse le total
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [totalPages]);
 
   // Cash points du réseau
   const cashPointStats = uniqueCashPoints.map(cp => {
@@ -129,6 +157,33 @@ export default function GerantTeamScreen({ navigation }: any) {
       inactive: agentsOfCp.filter(a => !a.is_active).length
     };
   });
+
+  const renderPagination = () => {
+    if (filteredAgents.length <= PAGE_SIZE) return null;
+    return (
+      <View style={styles.pagination}>
+        <TouchableOpacity
+          style={[styles.pageBtn, currentPage === 1 && styles.pageBtnDisabled]}
+          onPress={() => setCurrentPage(p => Math.max(1, p - 1))}
+          disabled={currentPage === 1}
+        >
+          <Ionicons name="chevron-back" size={16} color={currentPage === 1 ? COLORS.textMuted : COLORS.text} />
+        </TouchableOpacity>
+
+        <Text style={styles.pageInfo}>
+          Page {currentPage} / {totalPages}
+        </Text>
+
+        <TouchableOpacity
+          style={[styles.pageBtn, currentPage === totalPages && styles.pageBtnDisabled]}
+          onPress={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+          disabled={currentPage === totalPages}
+        >
+          <Ionicons name="chevron-forward" size={16} color={currentPage === totalPages ? COLORS.textMuted : COLORS.text} />
+        </TouchableOpacity>
+      </View>
+    );
+  };
 
   if (loading) {
     return <View style={styles.center}><ActivityIndicator size="large" color={COLORS.purple} /></View>;
@@ -195,7 +250,6 @@ export default function GerantTeamScreen({ navigation }: any) {
             <Text style={[styles.title, isMobile && styles.titleMobile]}>Équipe et cash points</Text>
             <Text style={styles.subtitle}>Créez les comptes agents et gérez leurs affectations.</Text>
           </View>
-          {/* Bouton visible UNIQUEMENT sur Desktop */}
           {isDesktop && (
             <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
               <Ionicons name="add" size={18} color="#FFF" />
@@ -204,10 +258,27 @@ export default function GerantTeamScreen({ navigation }: any) {
           )}
         </View>
 
-        {/* FILTRES */}
+        {/* FILTRES + RECHERCHE */}
         <View style={[styles.filtersRow, isMobile && styles.filtersRowMobile]}>
+          {/* Barre de recherche */}
+          <View style={[styles.searchContainer, isMobile && styles.searchContainerMobile]}>
+            <Ionicons name="search" size={16} color={COLORS.textMuted} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Rechercher un agent ou cash point..."
+              placeholderTextColor={COLORS.textMuted}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery !== '' && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Ionicons name="close-circle" size={16} color={COLORS.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
+
           {/* Filtre Cash Point */}
-          <View style={{ zIndex: 10, flex: isMobile ? 1 : undefined }}>
+          <View style={{ zIndex: 10, flex: isMobile ? undefined : undefined }}>
             <TouchableOpacity style={styles.filterBtn} onPress={() => setShowCashPointDropdown(!showCashPointDropdown)}>
               <Ionicons name="wallet-outline" size={14} color={COLORS.text} />
               <Text style={styles.filterText} numberOfLines={1}>{filterCashPoint === 'tous' ? 'Tous les cash points' : filterCashPoint}</Text>
@@ -228,7 +299,7 @@ export default function GerantTeamScreen({ navigation }: any) {
           </View>
 
           {/* Filtre Statut */}
-          <View style={{ zIndex: 10, flex: isMobile ? 1 : undefined }}>
+          <View style={{ zIndex: 10, flex: isMobile ? undefined : undefined }}>
             <TouchableOpacity style={styles.filterBtn} onPress={() => setShowStatusDropdown(!showStatusDropdown)}>
               <Ionicons name="chevron-down" size={14} color={COLORS.text} />
               <Text style={styles.filterText}>{filterStatus === 'tous' ? 'Tous les statuts' : filterStatus === 'actif' ? 'Actif' : 'Désactivé'}</Text>
@@ -264,7 +335,7 @@ export default function GerantTeamScreen({ navigation }: any) {
                   <Text style={styles.th}>STATUT</Text>
                 </View>
 
-                {filteredAgents.map((agent) => (
+                {paginatedAgents.map((agent) => (
                   <TouchableOpacity key={agent.id} style={[styles.tr, selectedAgent?.id === agent.id && styles.trSelected]} onPress={() => setSelectedAgent(agent)}>
                     <Text style={[styles.td, { flex: 2, textAlign: 'left', fontWeight: '600' }]}>{agent.full_name}</Text>
                     <Text style={styles.td}>{agent.cash_point || '-'}</Text>
@@ -277,13 +348,16 @@ export default function GerantTeamScreen({ navigation }: any) {
                     </View>
                   </TouchableOpacity>
                 ))}
+
+                {/* Pagination Desktop */}
+                {renderPagination()}
               </>
             )}
 
             {/* VERSION MOBILE (Cartes empilées) */}
             {isMobile && (
               <View style={styles.mobileList}>
-                {filteredAgents.map((agent) => (
+                {paginatedAgents.map((agent) => (
                   <TouchableOpacity 
                     key={agent.id} 
                     style={[styles.mobileAgentCard, selectedAgent?.id === agent.id && styles.mobileAgentCardSelected]} 
@@ -303,6 +377,9 @@ export default function GerantTeamScreen({ navigation }: any) {
                     </View>
                   </TouchableOpacity>
                 ))}
+
+                {/* Pagination Mobile */}
+                {renderPagination()}
                 
                 {/* Bouton création en bas pour mobile */}
                 <TouchableOpacity style={styles.mobileAddBtn} onPress={() => setShowAddModal(true)}>
@@ -340,7 +417,6 @@ export default function GerantTeamScreen({ navigation }: any) {
                     </Text>
                   </TouchableOpacity>
 
-                  {/* Le bouton "Enregistrer" est visible UNIQUEMENT sur Mobile pour matcher la maquette */}
                   {isMobile && (
                     <TouchableOpacity style={[styles.actionBtn, styles.actionBtnValidate, { flex: 1 }]}>
                       <Text style={styles.actionBtnValidateText}>Enregistrer</Text>
@@ -395,10 +471,31 @@ const styles = StyleSheet.create({
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.text, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 },
   addBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
 
-  // Filtres
-  filtersRow: { flexDirection: 'row', gap: 12, zIndex: 10 },
-  filtersRowMobile: { flexDirection: 'row', gap: 8, zIndex: 10 },
-  // On remet les styles exacts du Desktop d'origine
+  // Filtres + Recherche
+  filtersRow: { flexDirection: 'row', gap: 12, zIndex: 10, alignItems: 'center' },
+  filtersRowMobile: { flexDirection: 'column', gap: 8, alignItems: 'stretch', zIndex: 10 },
+
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.card,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingVertical: 2,
+    paddingHorizontal: 12,
+    flex: 1,
+    minWidth: 220,
+  },
+  searchContainerMobile: { minWidth: 0, width: '100%' },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: COLORS.text,
+    paddingVertical: 8,
+  },
+
   filterBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.card, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border, paddingVertical: 10, paddingHorizontal: 16 },
   filterText: { fontSize: 13, fontWeight: '600', color: COLORS.text },
   dropdown: { position: 'absolute', top: 45, left: 0, backgroundColor: COLORS.card, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border, minWidth: 220, zIndex: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 8 },
@@ -462,6 +559,35 @@ const styles = StyleSheet.create({
   cpCardMobile: { minWidth: '100%', padding: 12 },
   cpCardTitle: { fontSize: 14, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
   cpCardSub: { fontSize: 12, color: COLORS.textMuted },
+
+  // Pagination
+  pagination: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    marginTop: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  pageBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: COLORS.purpleLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageBtnDisabled: {
+    backgroundColor: COLORS.border,
+    opacity: 0.5,
+  },
+  pageInfo: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.text,
+  },
 
   // Modales
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },

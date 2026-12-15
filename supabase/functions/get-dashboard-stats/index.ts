@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
 
     if (error) throw error;
 
-    // 2. Filtrer les rapports du mois sélectionné
+    // 2. Filtrer les rapports du mois sélectionné (pour les totaux, top agents, produits...)
     const reports = allReports?.filter((r: any) => {
       const d = new Date(r.date);
       return d.getMonth() + 1 === month && d.getFullYear() === year;
@@ -84,14 +84,20 @@ Deno.serve(async (req) => {
       productStats = Object.values(productMap).slice(0, 5);
     }
 
-    // 8. Revenu par mois (graphique)
+    // 8. Revenu par mois (graphique) — UNIQUEMENT pour l'année sélectionnée
     const monthlyRevenue: Record<string, number> = {};
-    allReports?.forEach((r: any) => {
-      const m = new Date(r.date).toLocaleDateString('fr-FR', { month: 'short' });
-      monthlyRevenue[m] = (monthlyRevenue[m] || 0) + (r.total_products_revenue || 0);
-    });
+    allReports
+      ?.filter((r: any) => new Date(r.date).getFullYear() === year) // <-- FILTRE ANNÉE
+      .forEach((r: any) => {
+        const m = new Date(r.date).toLocaleDateString('fr-FR', { month: 'short' });
+        monthlyRevenue[m] = (monthlyRevenue[m] || 0) + (r.total_products_revenue || 0);
+      });
 
-    const revenueChart = Object.entries(monthlyRevenue).map(([mois, revenu]) => ({ mois, revenu }));
+    const revenueChart = Object.entries(monthlyRevenue).map(([mois, revenu]) => ({
+      mois,
+      revenu,
+      annee: year,
+    }));
 
     return new Response(
       JSON.stringify({
@@ -104,7 +110,7 @@ Deno.serve(async (req) => {
         product_stats: productStats,
         revenue_chart: revenueChart,
         transfers_list: transfersList,
-        top_agents: topAgents // <-- NOUVELLE DONNÉE
+        top_agents: topAgents
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
     );

@@ -18,6 +18,8 @@ const COLORS = {
   border: '#E5E5EA',
 };
 
+const PAGE_SIZE = 5;
+
 export default function GerantReportsScreen({ navigation }: any) {
   const { width } = useWindowDimensions();
   const isDesktop = width > 768;
@@ -34,6 +36,9 @@ export default function GerantReportsScreen({ navigation }: any) {
   const [filterCashPoint, setFilterCashPoint] = useState<string>('tous');
   const [filterStatus, setFilterStatus] = useState<'tous' | 'en_attente' | 'valide' | 'ecart'>('tous');
   const [filterDate, setFilterDate] = useState<string>('');
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Dropdowns
   const [showCashPointDropdown, setShowCashPointDropdown] = useState(false);
@@ -152,6 +157,21 @@ export default function GerantReportsScreen({ navigation }: any) {
     return true;
   });
 
+  // Pagination
+  const totalPages = Math.max(1, Math.ceil(filteredReports.length / PAGE_SIZE));
+  const startIndex = (currentPage - 1) * PAGE_SIZE;
+  const paginatedReports = filteredReports.slice(startIndex, startIndex + PAGE_SIZE);
+
+  // Réinitialiser la page quand les filtres changent
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterCashPoint, filterStatus, filterDate]);
+
+  // Si la page courante est > totalPages (ex: après validation), on revient à la dernière page
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [totalPages]);
+
   if (loading) {
     return <View style={styles.center}><ActivityIndicator size="large" color={COLORS.purple} /></View>;
   }
@@ -207,6 +227,31 @@ export default function GerantReportsScreen({ navigation }: any) {
           <Text style={styles.ecartBoxTitle}>Écart constaté : {selectedReport.cash_variance?.toLocaleString('fr-FR')} Ar</Text>
           <Text style={styles.ecartBoxSub}>Espèces théoriques : {selectedReport.theoretical_cash?.toLocaleString('fr-FR')} Ar</Text>
         </View>
+
+        {/* DÉTAIL DES BILLETS */}
+        {selectedReport.cash_breakdown && Object.keys(selectedReport.cash_breakdown).length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>Détail des billets</Text>
+            <View style={styles.tableHeader}>
+              <Text style={[styles.th, { flex: 1, textAlign: 'left' }]}>COUPURE</Text>
+              <Text style={styles.th}>QUANTITÉ</Text>
+              <Text style={styles.th}>TOTAL</Text>
+            </View>
+            {Object.entries(selectedReport.cash_breakdown)
+              .sort((a, b) => Number(b[0]) - Number(a[0]))
+              .map(([coupure, qty]: [string, any]) => (
+                <View key={coupure} style={styles.tr}>
+                  <Text style={[styles.td, { flex: 1, textAlign: 'left', fontWeight: '600' }]}>
+                    {Number(coupure).toLocaleString('fr-FR')} Ar
+                  </Text>
+                  <Text style={styles.td}>{qty}</Text>
+                  <Text style={[styles.td, { fontWeight: '700' }]}>
+                    {(Number(coupure) * Number(qty)).toLocaleString('fr-FR')} Ar
+                  </Text>
+                </View>
+              ))}
+          </>
+        )}
 
         {selectedReport.status === 'en_attente' && (
           <View style={[styles.actions, isMobile && { flexDirection: 'column' }]}>
@@ -327,7 +372,7 @@ export default function GerantReportsScreen({ navigation }: any) {
             )}
           </View>
 
-          {/* Filtre Date (prend toute la largeur sur mobile) */}
+          {/* Filtre Date */}
           <View style={[styles.dateFilterContainer, isMobile && { width: '100%' }]}>
             <Ionicons name="calendar-outline" size={14} color={COLORS.text} />
             {Platform.OS === 'web' ? (
@@ -377,7 +422,7 @@ export default function GerantReportsScreen({ navigation }: any) {
             {filteredReports.length === 0 ? (
               <Text style={styles.emptyText}>Aucun rapport trouvé avec ces filtres.</Text>
             ) : (
-              filteredReports.map((r) => (
+              paginatedReports.map((r) => (
                 <TouchableOpacity 
                   key={r.id} 
                   style={[styles.tr, selectedReport?.id === r.id && styles.trSelected]}
@@ -403,6 +448,31 @@ export default function GerantReportsScreen({ navigation }: any) {
                   </View>
                 </TouchableOpacity>
               ))
+            )}
+
+            {/* PAGINATION */}
+            {filteredReports.length > PAGE_SIZE && (
+              <View style={styles.pagination}>
+                <TouchableOpacity 
+                  style={[styles.pageBtn, currentPage === 1 && styles.pageBtnDisabled]}
+                  onPress={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                >
+                  <Ionicons name="chevron-back" size={16} color={currentPage === 1 ? COLORS.textMuted : COLORS.text} />
+                </TouchableOpacity>
+
+                <Text style={styles.pageInfo}>
+                  Page {currentPage} / {totalPages}
+                </Text>
+
+                <TouchableOpacity 
+                  style={[styles.pageBtn, currentPage === totalPages && styles.pageBtnDisabled]}
+                  onPress={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                >
+                  <Ionicons name="chevron-forward" size={16} color={currentPage === totalPages ? COLORS.textMuted : COLORS.text} />
+                </TouchableOpacity>
+              </View>
             )}
           </View>
 
@@ -452,7 +522,6 @@ const styles = StyleSheet.create({
   dateInput: { fontSize: 13, fontWeight: '600', color: COLORS.text, minWidth: 100 },
 
   dropdown: { position: 'absolute', top: 45, left: 0, backgroundColor: COLORS.card, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border, minWidth: 220, zIndex: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 8 },
-  // Sur mobile, le dropdown prend la largeur de son conteneur
   dropdownMobile: { minWidth: 0, width: '100%' },
   dropdownItem: { padding: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   dropdownText: { fontSize: 13, color: COLORS.text },
@@ -497,6 +566,35 @@ const styles = StyleSheet.create({
 
   backBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
   backBtnText: { fontSize: 14, fontWeight: '700', color: COLORS.purple },
+
+  // PAGINATION
+  pagination: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    marginTop: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  pageBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: COLORS.purpleLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageBtnDisabled: {
+    backgroundColor: COLORS.border,
+    opacity: 0.5,
+  },
+  pageInfo: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.text,
+  },
 
   // Modales
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },
